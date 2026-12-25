@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4. Maximum likelihood, moments and EM</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>4. Maximum likelihood, moments and EM</h1>
+<p>When no efficient estimator exists in closed form, maximise the likelihood. For large records the MLE is
+unbiased, attains the CRLB and is Gaussian. The difficulty is purely computational: finding the <em>global</em> maximum.</p>
+<p><strong>Read alongside:</strong> Kay I, Ch. 7, 9 · Setoodeh, Habibi &amp; Haykin, Ch. 10</p>
+<pre class='code'><code>import numpy as np
+from delab import estimation as est, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(4)</code></pre>
+<h2>Good starts and bad starts</h2>
+<p>A sinusoid's likelihood is a forest of local maxima across frequency. Gauss-Newton climbs whichever hill it starts on, so
+the usual recipe is a coarse FFT search followed by local refinement. That is what <code>est.mle_sinusoid</code> does.</p>
+<pre class='code'><code>N, f0 = 40, 0.17
+n = np.arange(N)
+model = lambda t: t[0] * np.cos(2 * np.pi * t[1] * n + t[2])
+x = model([1, f0, 0.3]) + sig.white(N, 0.1, rng)
+
+f = np.linspace(0.01, 0.49, 1500)
+I = np.abs(np.exp(-2j * np.pi * np.outer(f, n)) @ x) ** 2 / N
+fig, ax = plt.subplots()
+ax.plot(f, I, color=ps.BLUE)
+for start in (0.10, 0.165, 0.25):
+    th = est.gauss_newton(x, model, [1, start, 0.0])
+    ax.annotate(<span class="s">&quot;&quot;</span>, (th[1] % 1, 0.4), (start, 2.4), arrowprops=dict(arrowstyle=<span class="s">&quot;-&gt;&quot;</span>, color=ps.ORANGE, lw=1.6))
+    ax.plot(start, 2.4, <span class="s">&quot;o&quot;</span>, color=ps.ORANGE)
+    print(<span class="s">f&quot;start f = {start:.3f}  -&gt;  finished at f = {th[1]:.4f}   squared error {np.sum((x-model(th))**2):6.2f}&quot;</span>)
+ax.axvline(f0, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax.set(title=<span class="s">&quot;Where Gauss-Newton ends up depends on where it starts&quot;</span>, xlabel=<span class="s">&quot;frequency (cycles/sample)&quot;</span>, ylabel=<span class="s">&quot;fit energy&quot;</span>)
+plt.show()
+print(<span class="s">&quot;FFT-initialised MLE (A, f, phase):&quot;</span>, np.round(est.mle_sinusoid(x), 4))</code></pre>
+<pre class='out'>start f = 0.100  -&gt;  finished at f = 0.0879   squared error  26.86
+start f = 0.165  -&gt;  finished at f = 0.1704   squared error   4.29
+start f = 0.250  -&gt;  finished at f = 0.4664   squared error  26.55</pre>
+<figure><img src="04_mle_em-1.png" alt="Where Gauss-Newton ends up depends on where it starts" loading="lazy"></figure>
+<pre class='out'>FFT-initialised MLE (A, f, phase): [1.0828 0.1704 0.2783]</pre>
+<h2>Method of moments: cheap and consistent</h2>
+<p>Match sample moments to their formulas and solve. For AR processes this gives the Yule-Walker equations. Statistically it is not always
+efficient, but it needs no initial guess and makes an excellent starting point.</p>
+<pre class='code'><code>a, v = est.yule_walker(sig.ar_process([-1.2, 0.8], 2000, 1.5, rng=rng), 2)
+print(<span class="s">&quot;AR estimate&quot;</span>, np.round(a, 3), <span class="s">&quot; driving variance&quot;</span>, round(v, 3), <span class="s">&quot;  (true: [-1.2, 0.8], 1.5)&quot;</span>)</code></pre>
+<pre class='out'>AR estimate [-1.182  0.783]  driving variance 1.438   (true: [-1.2, 0.8], 1.5)</pre>
+<h2>Expectation-maximisation: pretend the missing data are known</h2>
+<p>In a Gaussian mixture we do not see which component produced each sample. EM alternates between</p>
+<ul>
+<li><strong>E step:</strong> the posterior probability 0 that sample 1 came from component 2</li>
+<li><strong>M step:</strong> weighted means and variances using those probabilities</li>
+</ul>
+<p>Each pass can only raise the likelihood. The same idea will tune a Kalman filter's noise levels in tutorial 9.</p>
+<pre class='code'><code>x = np.r_[rng.normal(-1.5, 0.8, 700), rng.normal(2.0, 0.5, 300)]
+g = est.em_gmm(x, 2)
+grid = np.linspace(-5, 5, 400)
+pdf = g.weights * np.exp(-0.5 * (grid[:, None] - g.means) ** 2 / g.vars) / np.sqrt(2 * np.pi * g.vars)
+fig, ax = plt.subplots(1, 2, figsize=(9.5, 3.5))
+ax[0].hist(x, 50, density=True, color=ps.DATA, alpha=0.5)
+ax[0].plot(grid, pdf[:, 0], color=ps.BLUE)
+ax[0].plot(grid, pdf[:, 1], color=ps.ORANGE)
+ax[0].set(title=<span class="s">&quot;Mixture recovered by EM&quot;</span>, xlabel=<span class="s">&quot;x&quot;</span>, ylabel=<span class="s">&quot;density&quot;</span>)
+ax[1].plot(g.loglik, color=ps.BLUE)
+ax[1].set(title=<span class="s">&quot;The likelihood never falls&quot;</span>, xlabel=<span class="s">&quot;EM iteration&quot;</span>, ylabel=<span class="s">&quot;log-likelihood&quot;</span>)
+plt.show()
+print(<span class="s">&quot;weights&quot;</span>, np.round(g.weights, 3), <span class="s">&quot; means&quot;</span>, np.round(g.means, 3), <span class="s">&quot; sd&quot;</span>, np.round(np.sqrt(g.vars), 3))</code></pre>
+<figure><img src="04_mle_em-2.png" alt="Mixture recovered by EM. The likelihood never falls" loading="lazy"></figure>
+<pre class='out'>weights [0.704 0.296]  means [-1.505  2.063]  sd [0.822 0.479]</pre>
+<h2>Try it</h2>
+<ol>
+<li>Start EM from random samples (<code>rng=0</code>, <code>1</code>, <code>2</code>, ...). Does it always find the same answer?</li>
+<li>Bring the two components closer until EM fails. How does the number of iterations change on the way?</li>
+<li>Use <code>yule_walker</code> with an order that is too high. What do the extra coefficients do?</li>
+</ol>
+<nav class="pager"><a href="03_least_squares.html"><span>Previous</span>3. Linear models: BLUE, least squares and recursion</a><a href="05_bayesian_wiener.html"><span>Next</span>5. Bayesian estimation and Wiener filtering</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. Unknown noise: CFAR, heavy tails and change detection</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>8. Unknown noise: CFAR, heavy tails and change detection</h1>
+<p>A threshold computed for the wrong noise power is useless: when the noise is 3 dB stronger than assumed, a 0 false-alarm design fails by
+orders of magnitude. Detectors that estimate the noise as they go keep a <strong>constant false alarm rate</strong>.</p>
+<p><strong>Read alongside:</strong> Kay II, Ch. 9, 10, 12</p>
+<pre class='code'><code>import numpy as np
+from delab import detection as det, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(8)
+print(<span class="s">f&quot;design Pfa 1e-06 with fixed threshold; noise 3 dB up -&gt; {1e-6 ** (1/2):.1e}&quot;</span>)</code></pre>
+<pre class='out'>design Pfa 1e-06 with fixed threshold; noise 3 dB up -&gt; 1.0e-03</pre>
+<h2>Cell-averaging CFAR</h2>
+<p>Estimate the noise around each cell from 0 neighbours, skipping guard cells the target may have leaked into. For square-law
+detected Gaussian noise the multiplier follows exactly:</p>
+<p>1</p>
+<pre class='code'><code>cells = 400
+noise = np.where(np.arange(cells) &lt; 220, 1.0, 20.0)          <span class="c"># clutter edge, 13 dB</span>
+p = noise * rng.exponential(size=cells)
+targets = {60: 40, 120: 45, 126: 200, 300: 900}
+for c, power in targets.items():
+    p[c] += power
+fig, ax = plt.subplots(figsize=(9.5, 4))
+ax.plot(10 * np.log10(p), color=ps.DATA, lw=0.9, label=<span class="s">&quot;received power&quot;</span>)
+for kind, c in ((<span class="s">&quot;ca&quot;</span>, ps.BLUE), (<span class="s">&quot;go&quot;</span>, ps.ORANGE), (<span class="s">&quot;os&quot;</span>, ps.AQUA)):
+    d, thr = det.cfar(p, 24, 4, 1e-4, kind)
+    ax.plot(10 * np.log10(thr), color=c, lw=1.4, label=kind.upper())
+    print(<span class="s">f&quot;{kind.upper()}: detections at {np.flatnonzero(d)}&quot;</span>)
+ax.plot(list(targets), [10 * np.log10(p[c]) + 1.5 for c in targets], <span class="s">&quot;v&quot;</span>, color=ps.INK, label=<span class="s">&quot;targets&quot;</span>)
+ax.set(title=<span class="s">&quot;Three CFAR thresholds on one range profile&quot;</span>, xlabel=<span class="s">&quot;range cell&quot;</span>, ylabel=<span class="s">&quot;dB&quot;</span>, ylim=(-15, 35))
+ax.legend(ncol=5, loc=<span class="s">&quot;lower center&quot;</span>)
+plt.show()</code></pre>
+<pre class='out'>CA: detections at [ 60 126 300]
+GO: detections at [ 60 126 300]
+OS: detections at [ 60 120 126 300]</pre>
+<figure><img src="08_cfar_change-1.png" alt="Three CFAR thresholds on one range profile" loading="lazy"></figure>
+<p>No version wins everywhere. Cell averaging is best in uniform noise, "greatest of" protects against false alarms at the clutter edge, and
+ordered statistics (OS) still see the weaker of two close targets, which the strong neighbour hides from the averaging versions.</p>
+<p>Estimating the noise costs sensitivity, the <strong>CFAR loss</strong>, and it shrinks as more cells are averaged:</p>
+<pre class='code'><code>snr = np.linspace(0, 40, 4001)
+fixed = (1e-6) ** (1 / (1 + 10 ** (snr / 10)))
+ref = snr[np.searchsorted(fixed, 0.5)]
+for N in (8, 16, 32, 64):
+    print(<span class="s">f&quot;N={N:3d} training cells: CFAR loss {snr[np.searchsorted(det.pd_ca_cfar(10**(snr/10), N, 1e-6), 0.5)] - ref:.2f} dB&quot;</span>)</code></pre>
+<pre class='out'>N=  8 training cells: CFAR loss 4.22 dB
+N= 16 training cells: CFAR loss 1.99 dB
+N= 32 training cells: CFAR loss 0.96 dB
+N= 64 training cells: CFAR loss 0.47 dB</pre>
+<h2>Heavy-tailed noise</h2>
+<p>Averaging is only optimal for Gaussian noise. With Laplacian noise, large samples say little, so the likelihood ratio <em>clips</em> them. For weak signals
+even counting signs beats the sample mean.</p>
+<pre class='code'><code>N, A = 40, 0.35
+w = rng.laplace(size=(40_000, N))
+t0, t1 = det.laplace_statistics(w, A, 1.0), det.laplace_statistics(w[::-1] + A, A, 1.0)
+fig, ax = plt.subplots()
+for k, c, l in ((<span class="s">&quot;lrt&quot;</span>, ps.BLUE, <span class="s">&quot;likelihood ratio (clipping)&quot;</span>), (<span class="s">&quot;sign&quot;</span>, ps.AQUA, <span class="s">&quot;sign detector&quot;</span>), (<span class="s">&quot;mean&quot;</span>, ps.ORANGE, <span class="s">&quot;sample mean&quot;</span>)):
+    jitter = 1e-3 * rng.standard_normal(len(w)) if k == <span class="s">&quot;sign&quot;</span> else 0   <span class="c"># break ties between integer counts</span>
+    ax.semilogx(*det.roc(t0[k] + jitter, t1[k] + jitter), color=c, label=l)
+ax.set(title=<span class="s">&quot;Weak DC level in Laplacian noise&quot;</span>, xlabel=<span class="s">&quot;$P_{FA}$&quot;</span>, ylabel=<span class="s">&quot;$P_D$&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="08_cfar_change-2.png" alt="Weak DC level in Laplacian noise" loading="lazy"></figure>
+<h2>When did it change?</h2>
+<p>Page's cumulative-sum test accumulates log-likelihood ratios and resets at zero. The statistic drifts down before a change and up
+after it, so the alarm comes quickly.</p>
+<pre class='code'><code>x = rng.standard_normal(300)
+x[180:] += 1.0
+alarm, g, onset = det.cusum(x, 0, 1.0, 1.0, thr=8)
+n0, T = det.jump_glrt(x, 1.0)
+fig, ax = plt.subplots(2, 1, figsize=(8.4, 4.4), sharex=True)
+ax[0].plot(x, color=ps.DATA, lw=0.9)
+ax[0].set(title=<span class="s">&quot;A change you can barely see&quot;</span>, ylabel=<span class="s">&quot;x[n]&quot;</span>)
+ax[1].plot(g, color=ps.BLUE)
+ax[1].axhline(8, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax[1].axvline(180, color=ps.INK, lw=1)
+ax[1].set(title=<span class="s">&quot;CUSUM statistic, stopped at the alarm&quot;</span>, xlabel=<span class="s">&quot;sample&quot;</span>)
+plt.show()
+print(<span class="s">f&quot;true change 180; alarm at {alarm}; CUSUM onset estimate {onset}; offline GLRT estimate {n0}&quot;</span>)</code></pre>
+<figure><img src="08_cfar_change-3.png" alt="A change you can barely see. CUSUM statistic, stopped at the alarm" loading="lazy"></figure>
+<pre class='out'>true change 180; alarm at 211; CUSUM onset estimate 179; offline GLRT estimate 179</pre>
+<h2>Try it</h2>
+<ol>
+<li>Slide the two close targets apart, one cell at a time. When does CA-CFAR start seeing both?</li>
+<li>Measure the false alarm rate of each CFAR in the ten cells either side of the clutter edge, over many noise draws.</li>
+<li>Trade CUSUM threshold against average detection delay, and against mean time between false alarms.</li>
+</ol>
+<nav class="pager"><a href="07_composite_glrt.html"><span>Previous</span>7. Random signals and unknown parameters</a><a href="09_kalman.html"><span>Next</span>9. The Kalman filter</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

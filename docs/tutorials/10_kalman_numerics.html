@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10. Kalman filters that survive finite precision</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>10. Kalman filters that survive finite precision</h1>
+<p>The equations of tutorial 9 are exact on paper. In a computer the covariance can lose symmetry, then positive definiteness, and then the filter diverges.
+Several algebraically identical forms avoid this, and each has a second use.</p>
+<table>
+<thead>
+<tr>
+<th>Form</th>
+<th>Why use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sequential</td>
+<td>no matrix inverse; one scalar at a time</td>
+</tr>
+<tr>
+<td>information</td>
+<td>start with no prior; fuse many sensors by adding</td>
+</tr>
+<tr>
+<td>square root</td>
+<td>half the word length for the same accuracy</td>
+</tr>
+<tr>
+<td>U-D</td>
+<td>same benefit as square root, without square roots</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Read alongside:</strong> Simon, Ch. 6, §7.4 · Wang &amp; Guan, §7.5, Ch. 8 · Setoodeh et al., §5.4</p>
+<pre class='code'><code>import numpy as np
+from delab import kalman as kal, models
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(10)
+
+F, Q = models.constant_velocity(1.0, 0.05, dims=2)
+H = np.array([[1, 0, 0, 0], [0, 0, 1.0, 0]])
+R = np.array([[4, 1.0], [1.0, 3]])
+x0, P0 = np.zeros(4), 10 * np.eye(4)
+x, y = kal.simulate(F, H, Q, R, x0, 200, rng=rng)
+ref = kal.kf(y, F, H, Q, R, x0, P0)
+for form in (kal.kf_sequential, kal.information_filter, kal.kf_sqrt, kal.kf_ud):
+    print(<span class="s">f&quot;{form.__name__:20s} largest difference from the standard filter {np.abs(form(y, F, H, Q, R, x0, P0).x - ref.x).max():.1e}&quot;</span>)</code></pre>
+<pre class='out'>kf_sequential        largest difference from the standard filter 2.4e-12
+information_filter   largest difference from the standard filter 3.4e-13
+kf_sqrt              largest difference from the standard filter 1.1e-13
+kf_ud                largest difference from the standard filter 2.3e-13</pre>
+<h2>Break it on purpose</h2>
+<p>Take precise measurements of a poorly known position-velocity-acceleration state, in single precision. The textbook update $\mathbf P=(\mathbf I-\mathbf K\mathbf H)\mathbf P^-$ subtracts nearly equal
+numbers. The square-root filter never forms that difference.</p>
+<pre class='code'><code>def textbook32(y, F, H, Q, R, x0, P0):
+    y, F, H, Q, R, x, P = (np.asarray(a, np.float32) for a in (y, F, H, Q, R, x0, P0))
+    out = []
+    for k in range(len(y)):
+        if k:
+            x, P = F @ x, F @ P @ F.T + Q
+        K = P @ H.T @ np.linalg.inv(H @ P @ H.T + R)
+        x = x + K @ (y[k] - H @ x)
+        P = P - K @ H @ P
+        out.append(P)
+    return np.array(out, float)
+
+
+dt = 0.1
+F1, H1 = np.array([[1, dt, dt**2 / 2], [0, 1, dt], [0, 0, 1]]), np.array([[1.0, 0, 0]])
+Q1, R1, P1, z0 = 1e-10 * np.eye(3), np.array([[1e-4]]), 1e4 * np.eye(3), np.zeros(3)
+x1, y1 = kal.simulate(F1, H1, Q1, R1, [0, 1, 0.1], 60, rng=1)
+eig = lambda P: np.linalg.eigvalsh((P + np.swapaxes(P, 1, 2)) / 2)[:, 0]
+bad = eig(textbook32(y1, F1, H1, Q1, R1, z0, P1))
+good = eig(kal.kf_sqrt(y1, F1, H1, Q1, R1, z0, P1, dtype=np.float32).P)
+exact = eig(kal.kf_sqrt(y1, F1, H1, Q1, R1, z0, P1).P)
+fig, ax = plt.subplots()
+ax.plot(exact, color=ps.INK, lw=3, alpha=0.3, label=<span class="s">&quot;double precision&quot;</span>)
+ax.plot(good, color=ps.BLUE, label=<span class="s">&quot;square root, 32-bit&quot;</span>)
+ax.plot(bad, color=ps.ORANGE, label=<span class="s">&quot;textbook, 32-bit&quot;</span>)
+ax.axhline(0, color=ps.MUTED, lw=0.8)
+ax.set_yscale(<span class="s">&quot;symlog&quot;</span>, linthresh=1e-10)
+ax.set(title=<span class="s">&quot;Smallest eigenvalue of P: below zero is impossible&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, ylabel=<span class="s">&quot;eigenvalue&quot;</span>)
+ax.legend()
+plt.show()
+print(<span class="s">f&quot;steps with a negative eigenvalue: textbook {np.sum(bad &lt; 0)}, square root {np.sum(good &lt; 0)}  (of {len(bad)})&quot;</span>)</code></pre>
+<figure><img src="10_kalman_numerics-1.png" alt="Smallest eigenvalue of P: below zero is impossible" loading="lazy"></figure>
+<pre class='out'>steps with a negative eigenvalue: textbook 59, square root 0  (of 60)</pre>
+<h2>Starting from nothing</h2>
+<p>An information filter can begin with zero information, which a covariance filter cannot express. The estimate appears as soon as the
+state is observable: two position fixes give a velocity.</p>
+<pre class='code'><code>t = kal.information_filter(y, F, H, Q, R)
+print(<span class="s">&quot;first estimates with no prior:\n&quot;</span>, np.round(t.x[:3], 2), <span class="s">&quot;\ntruth:\n&quot;</span>, np.round(x[:3], 2))</code></pre>
+<pre class='out'>first estimates with no prior:
+ [[  nan   nan   nan   nan]
+ [-1.12 -0.74  0.73  0.84]
+ [-3.64 -1.81  0.53  0.22]] 
+truth:
+ [[ 0.    0.    0.    0.  ]
+ [ 0.09  0.03 -0.06 -0.19]
+ [ 0.23  0.21 -0.16 -0.  ]]</pre>
+<h2>Fading memory: insurance against a wrong model</h2>
+<p>Suppose the target accelerates but the filter believes in constant velocity. Inflating $\mathbf P^-$ by $\alpha^2$ each step weights recent data more heavily.</p>
+<pre class='code'><code>T = 150
+k = np.arange(T)
+truth = 0.01 * k**2
+meas = truth + 3 * rng.standard_normal(T)
+F2, _ = models.constant_velocity(1.0)
+fig, ax = plt.subplots()
+for a, c in ((1.0, ps.ORANGE), (1.05, ps.BLUE), (1.2, ps.AQUA)):
+    e = kal.kf(meas, F2, [[1, 0]], 1e-6 * np.eye(2), [[9]], [0, 0], 100 * np.eye(2), fading=a).x[:, 0] - truth
+    ax.plot(e, color=c, label=<span class="s">f&quot;α = {a}&quot;</span>)
+    print(<span class="s">f&quot;alpha = {a:4.2f}  RMS error after step 50: {np.sqrt(np.mean(e[50:]**2)):6.2f}&quot;</span>)
+ax.set(title=<span class="s">&quot;Position error under unmodelled acceleration&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<pre class='out'>alpha = 1.00  RMS error after step 50:  19.50
+alpha = 1.05  RMS error after step 50:   2.25
+alpha = 1.20  RMS error after step 50:   2.03</pre>
+<figure><img src="10_kalman_numerics-2.png" alt="Position error under unmodelled acceleration" loading="lazy"></figure>
+<h2>Try it</h2>
+<ol>
+<li>Add the Joseph-form update to <code>textbook32</code>. Does it fix the negative eigenvalues here, or only delay them?</li>
+<li>Fuse three sensors by summing $\mathbf H_i^T\mathbf R_i^{-1}\mathbf H_i$ in an information filter, and confirm it equals one stacked update.</li>
+<li>Find the fading factor that minimises error for this acceleration. How does it depend on the measurement noise?</li>
+</ol>
+<nav class="pager"><a href="09_kalman.html"><span>Previous</span>9. The Kalman filter</a><a href="11_robust_filters.html"><span>Next</span>11. When the model is wrong: H∞, FIR, SVSF and multiple models</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

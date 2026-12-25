@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. Bayesian estimation and Wiener filtering</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>5. Bayesian estimation and Wiener filtering</h1>
+<p>Now the parameter is itself random, and prior knowledge enters through $p(\theta)$. The posterior is everything the data
+and prior say together, and the cost function decides which summary to report: the mean for squared error, the median for absolute error, the
+mode for hit-or-miss.</p>
+<p><strong>Read alongside:</strong> Kay I, Ch. 10–12 · Simon, §3.4 · Setoodeh, Habibi &amp; Haykin, §4.2</p>
+<pre class='code'><code>import numpy as np
+from delab import estimation as est, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(5)</code></pre>
+<h2>Prior meets data</h2>
+<p>For a DC level $A\sim\mathcal N(\mu_A,\sigma_A^2)$ in white noise, the posterior mean is a weighted average:</p>
+<p>$$\hat A = \alpha\,\bar x + (1-\alpha)\,\mu_A,\qquad \alpha = \frac{\sigma_A^2}{\sigma_A^2+\sigma^2/N}$$</p>
+<p>With little data the prior dominates. As $N$ grows it washes out.</p>
+<pre class='code'><code>mu, sA2, var, A = 0.0, 1.0, 4.0, 1.6
+grid = np.linspace(-3, 4, 500)
+g = lambda m, v: np.exp(-0.5 * (grid - m) ** 2 / v) / np.sqrt(2 * np.pi * v)
+x = A + sig.white(100, var, 1)
+fig, ax = plt.subplots()
+ax.plot(grid, g(mu, sA2), color=ps.DATA, label=<span class="s">&quot;prior&quot;</span>)
+for N, c in ((1, ps.AQUA), (10, ps.BLUE), (100, ps.ORANGE)):
+    m, P = est.bayes_linear(x[:N], np.ones((N, 1)), np.array([mu]), np.array([[sA2]]), var * np.eye(N))
+    ax.plot(grid, g(m[0], P[0, 0]), color=c, label=<span class="s">f&quot;posterior, N = {N}&quot;</span>)
+ax.axvline(A, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax.set(title=<span class="s">&quot;The posterior sharpens around the true level (dashed)&quot;</span>, xlabel=<span class="s">&quot;A&quot;</span>, ylabel=<span class="s">&quot;density&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="05_bayesian_wiener-1.png" alt="The posterior sharpens around the true level (dashed)" loading="lazy"></figure>
+<h2>When the answers differ</h2>
+<p>Gaussian posteriors are symmetric, so mean, median and mode coincide. Skewed ones are not. Below, an exponential prior is combined with
+one noisy reading.</p>
+<pre class='code'><code>grid = np.linspace(0, 6, 6001)
+post = np.exp(-grid) * np.exp(-0.5 * (1.0 - grid) ** 2 / 1.0)
+post /= post.sum() * (grid[1] - grid[0])
+cdf = np.cumsum(post) * (grid[1] - grid[0])
+summ = dict(MAP=grid[post.argmax()], median=grid[np.searchsorted(cdf, 0.5)], MMSE=(grid * post).sum() * (grid[1] - grid[0]))
+print({k: round(float(v), 3) for k, v in summ.items()})</code></pre>
+<pre class='out'>{&#x27;MAP&#x27;: 0.0, &#x27;median&#x27;: 0.674, &#x27;MMSE&#x27;: 0.798}</pre>
+<h2>The Wiener filter: LMMSE for signals</h2>
+<p>Treat a whole signal as the random parameter. If only second-order statistics are known, the best <em>linear</em> estimator is</p>
+<p>$$\hat{\mathbf s} = \mathbf C_s(\mathbf C_s + \mathbf C_w)^{-1}\mathbf x$$</p>
+<p>In frequency this is a gain $P_s/(P_s+P_w)$: pass what is mostly signal and suppress what is mostly noise.</p>
+<pre class='code'><code>N, a, q, r = 200, 0.95, 0.1, 1.0
+Cs = sig.cov_toeplitz(sig.ar_autocorr([-a], q, N))
+s = sig.correlated(Cs, 1, rng)[0]
+x = s + sig.white(N, r, rng)
+smooth = est.wiener_smoother(x, Cs, r * np.eye(N))
+h, mmse = est.wiener_fir(sig.ar_autocorr([-a], q, 40), np.r_[r, np.zeros(39)], 40)
+causal = np.convolve(x, h)[:N]
+fig, ax = plt.subplots()
+ax.plot(x, <span class="s">&quot;.&quot;</span>, color=ps.DATA, ms=4, label=<span class="s">&quot;data&quot;</span>)
+ax.plot(s, color=ps.INK, lw=1.3, label=<span class="s">&quot;signal&quot;</span>)
+ax.plot(causal, color=ps.ORANGE, label=<span class="s">&quot;causal Wiener&quot;</span>)
+ax.plot(smooth, color=ps.BLUE, label=<span class="s">&quot;Wiener smoother&quot;</span>)
+ax.set(title=<span class="s">&quot;Causal filtering lags; smoothing uses the future too&quot;</span>, xlabel=<span class="s">&quot;sample&quot;</span>)
+ax.legend(ncol=4, loc=<span class="s">&quot;upper center&quot;</span>, bbox_to_anchor=(0.5, -0.18))
+plt.show()
+S = sig.correlated(Cs, 2000, rng)
+X = S + sig.white(S.shape, r, rng)
+e1 = np.mean([(np.convolve(xx, h)[:N] - ss)[40:] ** 2 for xx, ss in zip(X, S)])
+e2 = np.mean((X @ np.linalg.solve(Cs + r * np.eye(N), Cs) - S)[:, 40:-40] ** 2)
+print(<span class="s">f&quot;MSE  raw {r:.3f}   causal {e1:.3f} (theory {mmse:.3f})   smoother {e2:.3f}&quot;</span>)</code></pre>
+<figure><img src="05_bayesian_wiener-2.png" alt="Causal filtering lags; smoothing uses the future too" loading="lazy"></figure>
+<pre class='out'>MSE  raw 1.000   causal 0.240 (theory 0.241)   smoother 0.158</pre>
+<h2>Try it</h2>
+<ol>
+<li>Give the first example a confident but wrong prior (<code>mu = -3</code>, <code>sA2 = 0.05</code>). How many samples does it take to recover?</li>
+<li>Plot the magnitude response of <code>h</code>, and compare it with the noncausal gain $P_s/(P_s+P_w)$.</li>
+<li>Compute the steady-state error of a Kalman filter for the same model with <code>delab.kalman.steady_state</code>. It should match the
+   causal Wiener filter. Why?</li>
+</ol>
+<nav class="pager"><a href="04_mle_em.html"><span>Previous</span>4. Maximum likelihood, moments and EM</a><a href="06_neyman_pearson.html"><span>Next</span>6. Neyman-Pearson detection and the matched filter</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

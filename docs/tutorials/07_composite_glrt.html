@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7. Random signals and unknown parameters</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>7. Random signals and unknown parameters</h1>
+<p>Real signals rarely arrive with a known waveform. Either the signal is random (use its covariance), or it has unknown parameters (estimate them, then
+test). Each piece of missing knowledge costs detection performance, and this tutorial measures how much.</p>
+<p><strong>Read alongside:</strong> Kay II, Ch. 5–8</p>
+<pre class='code'><code>import numpy as np
+from scipy.stats import chi2
+from delab import detection as det, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(7)</code></pre>
+<h2>Random signal: energy detector or estimator-correlator</h2>
+<p>If the signal looks like white noise, all you can measure is energy. If its samples are correlated, first form the Wiener estimate
+0 and then correlate it with the data, just as a matched filter would.</p>
+<pre class='code'><code>N, M = 50, 20_000
+Cs = 0.6 * sig.cov_toeplitz(0.95 ** np.arange(N))
+w0, w1 = rng.standard_normal((M, N)), rng.standard_normal((M, N))
+s = sig.correlated(Cs, M, rng)
+fig, ax = plt.subplots()
+ax.semilogx(*det.roc(det.estimator_correlator(w0, Cs, 1), det.estimator_correlator(w1 + s, Cs, 1)), color=ps.BLUE,
+            label=<span class="s">&quot;estimator-correlator&quot;</span>)
+ax.semilogx(*det.roc((w0**2).sum(1), ((w1 + s) ** 2).sum(1)), color=ps.ORANGE, label=<span class="s">&quot;energy detector&quot;</span>)
+ax.set(title=<span class="s">&quot;A slowly varying random signal, -2.2 dB SNR&quot;</span>, xlabel=<span class="s">&quot;$P_{FA}$&quot;</span>, ylabel=<span class="s">&quot;$P_D$&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="07_composite_glrt-1.png" alt="A slowly varying random signal, -2.2 dB SNR" loading="lazy"></figure>
+<h2>The generalised likelihood ratio test</h2>
+<p>Replace unknowns by their maximum likelihood estimates under each hypothesis. For the linear model with known noise variance,</p>
+<p>0</p>
+<p>with 1 under 2. The more parameters 3 you fit, the more noise energy leaks into the statistic.</p>
+<pre class='code'><code>enr = np.linspace(0, 20, 200)
+lam = 10 ** (enr / 10)
+pfa = 1e-3
+fig, ax = plt.subplots()
+ax.plot(enr, det.pd_known(lam, pfa), color=ps.INK, label=<span class="s">&quot;everything known&quot;</span>)
+for p, c in ((1, ps.BLUE), (2, ps.ORANGE), (10, ps.AQUA)):
+    ax.plot(enr, det.glrt_linear_perf(pfa, p, lam)[1], color=c, label=<span class="s">f&quot;{p} unknown parameter{&#x27;s&#x27; if p &gt; 1 else &#x27;&#x27;}&quot;</span>)
+ax.set(title=<span class="s">&quot;The price of ignorance, $P_{FA}=10^{-3}$&quot;</span>, xlabel=<span class="s">&quot;energy-to-noise ratio (dB)&quot;</span>, ylabel=<span class="s">&quot;$P_D$&quot;</span>)
+ax.legend()
+plt.show()
+for p in (1, 2, 10):
+    need = enr[np.searchsorted(det.glrt_linear_perf(pfa, p, lam)[1], 0.9)] - enr[np.searchsorted(det.pd_known(lam, pfa), 0.9)]
+    print(<span class="s">f&quot;{p:2d} unknown: {need:.1f} dB extra for Pd = 0.9&quot;</span>)</code></pre>
+<figure><img src="07_composite_glrt-2.png" alt="The price of ignorance, $P_{FA}=10^{-3}$" loading="lazy"></figure>
+<pre class='out'> 1 unknown: 0.4 dB extra for Pd = 0.9
+ 2 unknown: 1.0 dB extra for Pd = 0.9
+10 unknown: 2.6 dB extra for Pd = 0.9</pre>
+<h2>A tone of unknown frequency</h2>
+<p>Amplitude, phase and frequency unknown: the GLRT is the peak of the periodogram. Searching 0 bins offers 1 chances of a false alarm, so the
+threshold must rise. Without that correction the false-alarm rate is wildly wrong.</p>
+<pre class='code'><code>N, pfa = 256, 0.01
+trials = [det.tone_detector(rng.standard_normal(N), 1.0, pfa) for _ in range(4000)]
+peak = np.array([t[2] for t in trials])
+print(<span class="s">f&quot;single-bin threshold {-np.log(pfa):.2f} -&gt; actual Pfa {np.mean(peak &gt; -np.log(pfa)):.3f}&quot;</span>)
+print(<span class="s">f&quot;search threshold     {trials[0][3]:.2f} -&gt; actual Pfa {np.mean(peak &gt; trials[0][3]):.4f}  (wanted {pfa})&quot;</span>)
+
+for f0, name in ((40 / N, <span class="s">&quot;on a bin centre&quot;</span>), (40.5 / N, <span class="s">&quot;halfway between bins&quot;</span>)):
+    n = np.arange(N)
+    hit = np.mean([det.tone_detector(0.45 * np.cos(2 * np.pi * f0 * n + rng.uniform(0, 6.28)) + rng.standard_normal(N), 1.0, pfa)[0]
+                   for _ in range(3000)])
+    print(<span class="s">f&quot;tone {name:22s} Pd = {hit:.2f}&quot;</span>)</code></pre>
+<pre class='out'>single-bin threshold 4.61 -&gt; actual Pfa 0.719
+search threshold     9.44 -&gt; actual Pfa 0.0092  (wanted 0.01)
+tone on a bin centre        Pd = 0.80
+tone halfway between bins   Pd = 0.32</pre>
+<p>The second loss is <em>scalloping</em>: a tone between bins splits its energy. Zero-padding recovers most of it.</p>
+<h2>Try it</h2>
+<ol>
+<li>Give the estimator-correlator the wrong correlation (0.5 instead of 0.95). Does it still beat the energy detector?</li>
+<li>Add zero-padding to the tone search. The extra bins are correlated with the originals, so how should the threshold change?</li>
+<li>Derive the GLRT for a DC level of known sign. Why does it do better than the two-sided version?</li>
+</ol>
+<nav class="pager"><a href="06_neyman_pearson.html"><span>Previous</span>6. Neyman-Pearson detection and the matched filter</a><a href="08_cfar_change.html"><span>Next</span>8. Unknown noise: CFAR, heavy tails and change detection</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

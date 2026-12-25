@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. The Cramér-Rao bound: how good can an estimator be?</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>2. The Cramér-Rao bound: how good can an estimator be?</h1>
+<p>Before designing an estimator, ask what the data allow. The Fisher information measures how sharply
+the likelihood changes with the parameter, and its inverse bounds the variance of <em>every</em> unbiased
+estimator:</p>
+<p>0</p>
+<p><strong>Read alongside:</strong> Kay I, Ch. 2–3, 5 · Setoodeh, Habibi &amp; Haykin, §4.4</p>
+<pre class='code'><code>import numpy as np
+from delab import estimation as est, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(2)</code></pre>
+<h2>A signal in white Gaussian noise</h2>
+<p>When 0 the information needs only the signal's sensitivity to each parameter:</p>
+<p>1</p>
+<p>So for a sinusoid, frequency sensitivity grows with 2: late samples have had longer to accumulate phase.
+Summing 3 is what gives the frequency bound its 4 behaviour.</p>
+<pre class='code'><code>A, f0, phi, var = 1.0, 0.12, 0.4, 0.5
+for N in (50, 100, 200, 400):
+    n = np.arange(N)
+    C = est.crlb_signal(lambda t: t[0] * np.cos(2 * np.pi * t[1] * n + t[2]), [A, f0, phi], var)
+    print(<span class="s">f&quot;N={N:4d}  sd(A) &gt;= {C[0,0]**.5:.4f}   sd(f) &gt;= {C[1,1]**.5:.2e}   sd(phase) &gt;= {C[2,2]**.5:.4f} rad&quot;</span>)</code></pre>
+<pre class='out'>N=  50  sd(A) &gt;= 0.1416   sd(f) &gt;= 1.56e-03   sd(phase) &gt;= 0.2790 rad
+N= 100  sd(A) &gt;= 0.1000   sd(f) &gt;= 5.52e-04   sd(phase) &gt;= 0.1985 rad
+N= 200  sd(A) &gt;= 0.0707   sd(f) &gt;= 1.95e-04   sd(phase) &gt;= 0.1409 rad
+N= 400  sd(A) &gt;= 0.0500   sd(f) &gt;= 6.89e-05   sd(phase) &gt;= 0.0998 rad</pre>
+<p>Doubling 0 cuts the amplitude bound by 1 but the frequency bound by about 2.</p>
+<h2>Does anything reach the bound? The threshold effect</h2>
+<p>The maximum likelihood estimator does, until the noise grows large enough for some <em>other</em> peak of the
+periodogram to win. Below that SNR the error jumps by orders of magnitude, and the CRLB, being a local
+bound, gives no warning.</p>
+<pre class='code'><code>N, M = 32, 400
+n = np.arange(N)
+snr_db = np.arange(-12, 13, 2)
+rmse, bound = [], []
+for s in snr_db:
+    v = 1 / (2 * 10 ** (s / 10))
+    fh = np.array([est.mle_sinusoid(np.cos(2 * np.pi * 0.21 * n + rng.uniform(0, 2 * np.pi)) + sig.white(N, v, rng))[1]
+                   for _ in range(M)])
+    rmse.append(np.sqrt(np.mean((fh - 0.21) ** 2)))
+    bound.append(np.sqrt(est.crlb_sinusoid(1, v, N)[<span class="s">&quot;f&quot;</span>]))
+fig, ax = plt.subplots()
+ax.semilogy(snr_db, rmse, <span class="s">&quot;o-&quot;</span>, color=ps.BLUE, label=<span class="s">&quot;MLE, Monte Carlo&quot;</span>)
+ax.semilogy(snr_db, bound, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;CRLB&quot;</span>)
+ax.set(title=<span class="s">&quot;Frequency estimation from 32 samples&quot;</span>, xlabel=<span class="s">&quot;SNR (dB)&quot;</span>, ylabel=<span class="s">&quot;RMS error (cycles/sample)&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="02_crlb_mvu-1.png" alt="Frequency estimation from 32 samples" loading="lazy"></figure>
+<h2>A biased estimator can win on mean-square error</h2>
+<p>The bound covers unbiased estimators only. Shrinking the sample mean by a factor 0 trades bias for variance:
+1. The best 2 depends on the unknown 3, so it cannot be used
+directly. That dead end is why classical theory insists on unbiasedness, and it is also the opening for Bayesian
+estimation in tutorial 5.</p>
+<pre class='code'><code>a = np.linspace(0, 1.2, 200)
+fig, ax = plt.subplots()
+for A_, c in ((0.3, ps.BLUE), (0.6, ps.ORANGE), (1.2, ps.AQUA)):
+    mse = a**2 * 0.1 + (a - 1) ** 2 * A_**2
+    ax.plot(a, mse, color=c, label=<span class="s">f&quot;A = {A_}&quot;</span>)
+    ax.plot(a[mse.argmin()], mse.min(), <span class="s">&quot;o&quot;</span>, color=c)
+ax.axhline(0.1, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax.text(0.01, 0.106, <span class="s">&quot;unbiased (CRLB)&quot;</span>, color=ps.INK)
+ax.set(title=<span class="s">&quot;Mean-square error of a × (sample mean), σ²/N = 0.1&quot;</span>, xlabel=<span class="s">&quot;a&quot;</span>, ylabel=<span class="s">&quot;MSE&quot;</span>, ylim=(0, 0.4))
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="02_crlb_mvu-2.png" alt="Mean-square error of a × (sample mean), σ²/N = 0.1" loading="lazy"></figure>
+<h2>Try it</h2>
+<ol>
+<li>Assume the phase is known and drop it from the parameter vector. How much does the frequency bound improve, and
+   why does putting 0 at the <em>centre</em> of the record remove the penalty?</li>
+<li>Use <code>est.fim_gaussian</code> with <code>dC</code> to bound the variance of a noise-power estimate, then check it against
+   <code>x.var()</code> in simulation.</li>
+<li>Repeat the threshold experiment with <code>N = 128</code>. Which way does the threshold move?</li>
+</ol>
+<nav class="pager"><a href="01_random_signals.html"><span>Previous</span>1. Random signals and second-order statistics</a><a href="03_least_squares.html"><span>Next</span>3. Linear models: BLUE, least squares and recursion</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

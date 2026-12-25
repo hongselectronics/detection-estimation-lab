@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3. Linear models: BLUE, least squares and recursion</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>3. Linear models: BLUE, least squares and recursion</h1>
+<p>Many problems fit 0. With Gaussian noise of covariance 1
+the best unbiased estimator has a closed form:</p>
+<p>2</p>
+<p>Without the Gaussian assumption the same formula is still the best <em>linear</em> unbiased estimator. Without any noise
+model at all, setting 3 gives ordinary least squares.</p>
+<p><strong>Read alongside:</strong> Kay I, Ch. 4, 6, 8 · Simon, Ch. 3</p>
+<pre class='code'><code>import numpy as np
+from delab import estimation as est, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(3)</code></pre>
+<h2>Correlated noise: what the weighting buys</h2>
+<p>Fit a line through data with strongly correlated noise. Ordinary least squares is unbiased, but it reports
+the wrong uncertainty and wastes information.</p>
+<pre class='code'><code>N = 60
+t = np.arange(N) / N
+H = np.column_stack([np.ones(N), t])
+C = sig.cov_toeplitz(sig.ar_autocorr([-0.95], 0.02, N))
+X = H @ [1.0, 2.0] + sig.correlated(C, 4000, rng)
+P = np.linalg.pinv(H)
+ols = X @ P.T
+gls = np.array([est.blue(x, H, C)[0] for x in X])
+cov = est.blue(X[0], H, C)[1]
+naive = C[0, 0] * np.linalg.inv(H.T @ H)
+print(<span class="s">&quot;slope standard deviation&quot;</span>)
+print(<span class="s">f&quot;  ordinary LS, actual          {ols[:,1].std():.3f}&quot;</span>)
+print(<span class="s">f&quot;  ordinary LS, if noise were white {naive[1,1]**.5:.3f}   &lt;- badly overconfident&quot;</span>)
+print(<span class="s">f&quot;  BLUE, actual                 {gls[:,1].std():.3f}&quot;</span>)
+print(<span class="s">f&quot;  BLUE, predicted              {cov[1,1]**.5:.3f}&quot;</span>)</code></pre>
+<pre class='out'>slope standard deviation
+  ordinary LS, actual          0.719
+  ordinary LS, if noise were white 0.203   &lt;- badly overconfident
+  BLUE, actual                 0.625
+  BLUE, predicted              0.626</pre>
+<h2>Geometry</h2>
+<p>Least squares projects 0 onto the column space of 1. The residual is orthogonal to every
+column, which is the whole content of the normal equations.</p>
+<pre class='code'><code>x = X[0]
+th, J = est.least_squares(x, H)
+print(<span class="s">&quot;H&#x27; (x - H theta) =&quot;</span>, np.round(H.T @ (x - H @ th), 12))</code></pre>
+<pre class='out'>H&#x27; (x - H theta) = [0. 0.]</pre>
+<h2>One sample at a time</h2>
+<p>Recursive least squares never refits. It corrects the old estimate by a gain times the <em>innovation</em>, the part of the
+new sample that was not predictable:</p>
+<p>0</p>
+<p>Look closely: this is already a Kalman filter for a state that does not move. If the parameters drift, a forgetting factor
+1 stops the gain from dying.</p>
+<pre class='code'><code>T = 600
+theta = np.where(np.arange(T) &lt; 300, 1.0, -0.5)
+regress = rng.standard_normal(T)
+data = theta * regress + 0.4 * rng.standard_normal(T)
+fig, ax = plt.subplots()
+ax.plot(theta, color=ps.TRUTH, lw=1.2, label=<span class="s">&quot;true parameter&quot;</span>)
+for lam, c in ((1.0, ps.ORANGE), (0.95, ps.BLUE)):
+    r = est.RLS([0.0], [[100.0]], lam)
+    ax.plot([r.update(d, [h], 0.16)[0] for d, h in zip(data, regress)], color=c, label=<span class="s">f&quot;RLS, λ = {lam}&quot;</span>)
+ax.set(title=<span class="s">&quot;Tracking a parameter that jumps&quot;</span>, xlabel=<span class="s">&quot;sample&quot;</span>, ylabel=<span class="s">&quot;θ&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="03_least_squares-1.png" alt="Tracking a parameter that jumps" loading="lazy"></figure>
+<h2>Try it</h2>
+<ol>
+<li>Plot the effective memory 0 against the steady-state jitter for several 1.</li>
+<li>Use <code>est.constrained_ls</code> to force the fitted line through the origin, and compare the residual energy.</li>
+<li>Overfit on purpose: raise the polynomial order and watch the residual fall while the parameter variance climbs.</li>
+</ol>
+<nav class="pager"><a href="02_crlb_mvu.html"><span>Previous</span>2. The Cramér-Rao bound: how good can an estimator be?</a><a href="04_mle_em.html"><span>Next</span>4. Maximum likelihood, moments and EM</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

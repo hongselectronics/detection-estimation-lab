@@ -1,0 +1,19 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+build/
+dist/
+.spyproject/
+# Never commit the textbooks or anything extracted from them
+*.pdf
+*.djvu
+*.epub
+/books/
+# IQ recordings
+*.cf32
+*.fc32
+*.cs16
+*.sc16

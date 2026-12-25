@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1. Random signals and second-order statistics</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>1. Random signals and second-order statistics</h1>
+<p>Almost everything in this lab rests on two facts: a zero-mean Gaussian process is completely
+described by its autocorrelation, and a linear filter changes that autocorrelation in a
+predictable way. This tutorial makes noise, colours it, and measures what came out.</p>
+<p><strong>Read alongside:</strong> Kay I, App. 1 · Kay II, Ch. 2 · Simon, Ch. 2 · Shmaliy &amp; Zhao, Ch. 2</p>
+<pre class='code'><code>import numpy as np
+from delab import signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(1)</code></pre>
+<h2>Colouring white noise</h2>
+<p>An autoregressive process feeds its own past back:</p>
+<p>0</p>
+<p>Its power spectral density follows from the filter alone:</p>
+<p>1</p>
+<p>Complex poles near the unit circle give a narrow resonance.</p>
+<pre class='code'><code>pole = 0.95 * np.exp(2j * np.pi * 0.15)
+a = np.real(np.poly([pole, pole.conj()]))[1:]
+x = sig.ar_process(a, 4096, rng=rng)
+
+f = np.linspace(0, 0.5, 600)
+fig, ax = plt.subplots(1, 2, figsize=(9.5, 3.5))
+ax[0].plot(x[:200], color=ps.BLUE)
+ax[0].set(title=<span class="s">&quot;A resonant AR(2) process&quot;</span>, xlabel=<span class="s">&quot;sample&quot;</span>, ylabel=<span class="s">&quot;x[n]&quot;</span>)
+fp, I = sig.periodogram(x)
+ax[1].plot(fp, 10 * np.log10(I + 1e-12), color=ps.DATA, lw=0.6, label=<span class="s">&quot;periodogram&quot;</span>)
+ax[1].plot(f, 10 * np.log10(sig.ar_psd(a, 1, f)), color=ps.INK, label=<span class="s">&quot;exact PSD&quot;</span>)
+ax[1].set(title=<span class="s">&quot;Spectrum&quot;</span>, xlabel=<span class="s">&quot;frequency (cycles/sample)&quot;</span>, ylabel=<span class="s">&quot;dB&quot;</span>, ylim=(-30, 40))
+ax[1].legend()
+plt.show()</code></pre>
+<figure><img src="01_random_signals-1.png" alt="A resonant AR(2) process. Spectrum" loading="lazy"></figure>
+<p>The raw periodogram never settles down. Each bin is (approximately) the true PSD multiplied by an
+exponential random variable, however long the record is. More data gives you more bins, not
+smoother ones, so you have to average.</p>
+<pre class='code'><code>for N in (256, 4096, 65536):
+    y = sig.ar_process(a, N, rng=rng)
+    fp, I = sig.periodogram(y)
+    ratio = (I / sig.ar_psd(a, 1, fp))[1:-1]
+    seg = y.reshape(16, -1)
+    Is = np.mean([sig.periodogram(s)[1] for s in seg], axis=0)
+    fs = np.arange(len(Is)) / seg.shape[1]
+    r16 = (Is / sig.ar_psd(a, 1, fs))[1:-1]
+    print(<span class="s">f&quot;N={N:6d}: std/mean of one periodogram {ratio.std()/ratio.mean():.2f},  16-segment average {r16.std()/r16.mean():.2f}&quot;</span>)</code></pre>
+<pre class='out'>N=   256: std/mean of one periodogram 0.99,  16-segment average 0.21
+N=  4096: std/mean of one periodogram 1.00,  16-segment average 0.26
+N= 65536: std/mean of one periodogram 1.00,  16-segment average 0.25</pre>
+<h2>Autocorrelation: bias against variance</h2>
+<p>Dividing by 0 biases the estimate toward zero at large lags, and dividing by 1 removes the
+bias. The biased version is still the usual choice: its matrix is always positive semidefinite, and its
+large-lag values are far less noisy.</p>
+<pre class='code'><code>short = sig.ar_process(a, 100, rng=rng)
+lags = 95
+fig, ax = plt.subplots()
+ax.plot(sig.autocorr(short, lags, unbiased=True), color=ps.ORANGE, label=<span class="s">&quot;divide by N-k&quot;</span>)
+ax.plot(sig.autocorr(short, lags), color=ps.BLUE, label=<span class="s">&quot;divide by N&quot;</span>)
+ax.plot(sig.ar_autocorr(a, 1, lags), color=ps.INK, lw=1.2, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;exact&quot;</span>)
+ax.set(title=<span class="s">&quot;Autocorrelation estimated from 100 samples&quot;</span>, xlabel=<span class="s">&quot;lag&quot;</span>, ylabel=<span class="s">&quot;r[k]&quot;</span>)
+ax.legend()
+plt.show()
+for name, u in ((<span class="s">&quot;divide by N&quot;</span>, False), (<span class="s">&quot;divide by N-k&quot;</span>, True)):
+    C = sig.cov_toeplitz(sig.autocorr(short, lags, unbiased=u))
+    print(<span class="s">f&quot;{name:14s} smallest eigenvalue of covariance matrix: {np.linalg.eigvalsh(C)[0]:9.3f}&quot;</span>)</code></pre>
+<figure><img src="01_random_signals-2.png" alt="Autocorrelation estimated from 100 samples" loading="lazy"></figure>
+<pre class='out'>divide by N    smallest eigenvalue of covariance matrix:     0.149
+divide by N-k  smallest eigenvalue of covariance matrix:    -4.346</pre>
+<h2>Try it</h2>
+<ol>
+<li>Move the pole radius to 0.99. How long must the record be before the spectral peak is resolved?</li>
+<li>Use <code>sig.correlated</code> with a covariance built by <code>sig.cov_toeplitz</code> and confirm that it draws
+   from the same process as <code>sig.ar_process</code>.</li>
+<li>Why does the unbiased estimate produce a negative eigenvalue, and what would break if you passed that
+   matrix to a generalised matched filter?</li>
+</ol>
+<nav class="pager"><i></i><a href="02_crlb_mvu.html"><span>Next</span>2. The Cramér-Rao bound: how good can an estimator be?</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

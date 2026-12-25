@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "delab"
+version = "0.1.0"
+description = "Detection, estimation and state filtering: a Python toolbox with tutorials and interactive demos"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Jeremy Hong" }]
+dependencies = ["numpy>=1.23", "scipy>=1.9", "matplotlib>=3.6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+docs = ["jupytext", "nbconvert", "nbclient", "ipykernel", "markdown"]
+
+[tool.setuptools]
+packages = ["delab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

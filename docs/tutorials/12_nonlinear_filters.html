@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12. Nonlinear filtering: EKF, UKF, CKF and particles</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>12. Nonlinear filtering: EKF, UKF, CKF and particles</h1>
+<p>The exact answer is Bayes' rule applied forever:</p>
+<p>$$p(\mathbf x_k|\mathbf y_{1:k}) \propto p(\mathbf y_k|\mathbf x_k)\int p(\mathbf x_k|\mathbf x_{k-1})\,p(\mathbf x_{k-1}|\mathbf y_{1:k-1})\,d\mathbf x_{k-1}$$</p>
+<p>That integral rarely has a closed form. The EKF approximates the <em>functions</em> by tangents, sigma-point filters approximate the <em>distribution</em> by a few
+chosen points, and particle filters use many random ones.</p>
+<p><strong>Read alongside:</strong> Simon, Ch. 13–15 · Setoodeh et al., Ch. 4–6 · Wang &amp; Guan, §7.4 · Kay I, §13.7</p>
+<pre class='code'><code>import numpy as np
+from scipy.stats import norm
+from delab import models, nonlinear as nl
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(12)</code></pre>
+<h2>Pushing a Gaussian through a curve</h2>
+<p>Convert a radar measurement (accurate range, poor bearing) to Cartesian. The true cloud is a banana. Linearising puts its mean in the wrong
+place, while sigma points get it nearly right.</p>
+<pre class='code'><code>m, P = np.array([1.0, np.pi / 2]), np.diag([0.02**2, 0.3**2])
+g = lambda z: np.stack([z[..., 0] * np.cos(z[..., 1]), z[..., 0] * np.sin(z[..., 1])], -1)
+cloud = g(m + rng.standard_normal((4000, 2)) * np.sqrt(np.diag(P)))
+um, uP = nl.unscented_transform(g, m, P)
+
+
+def ellipse(mu, C, k=2):
+    a = np.linspace(0, 2 * np.pi, 100)
+    return (mu + k * np.column_stack([np.cos(a), np.sin(a)]) @ np.linalg.cholesky(C).T).T
+
+
+J = np.array([[0, -1.0], [1, 0]])
+fig, ax = plt.subplots(figsize=(8.4, 3.8))
+ax.plot(*cloud.T, <span class="s">&quot;.&quot;</span>, ms=2, color=ps.DATA)
+ax.plot(*ellipse(cloud.mean(0), np.cov(cloud.T)), color=ps.INK, label=<span class="s">&quot;true mean and covariance&quot;</span>)
+ax.plot(*ellipse(g(m), J @ P @ J.T), color=ps.ORANGE, label=<span class="s">&quot;linearised (EKF)&quot;</span>)
+ax.plot(*ellipse(um, uP), color=ps.BLUE, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;unscented&quot;</span>)
+for mu, c in ((cloud.mean(0), ps.INK), (g(m), ps.ORANGE), (um, ps.BLUE)):
+    ax.plot(*mu, <span class="s">&quot;o&quot;</span>, color=c)
+ax.set(title=<span class="s">&quot;Two-sigma ellipses after a polar-to-Cartesian transform&quot;</span>, xlabel=<span class="s">&quot;x&quot;</span>, ylabel=<span class="s">&quot;y&quot;</span>)
+ax.legend(loc=<span class="s">&quot;lower center&quot;</span>)
+plt.show()
+print(<span class="s">f&quot;mean of y: true {np.exp(-0.045):.4f}   linearised {g(m)[1]:.4f}   unscented {um[1]:.4f}&quot;</span>)</code></pre>
+<figure><img src="12_nonlinear_filters-1.png" alt="Two-sigma ellipses after a polar-to-Cartesian transform" loading="lazy"></figure>
+<pre class='out'>mean of y: true 0.9560   linearised 1.0000   unscented 0.9560</pre>
+<h2>A tracking problem, with the bound for company</h2>
+<p>A target passes a range-and-bearing sensor. The posterior CRLB says what the best conceivable filter could do.</p>
+<pre class='code'><code>F, Q = models.constant_velocity(1.0, 0.01, dims=2)
+f = lambda z: z @ F.T
+h, res = models.range_bearing()
+R = np.diag([5.0**2, 0.03**2])
+x0, P0 = np.array([-200, 6, 150, 0.0]), np.diag([400, 1, 400, 0.25])
+T, M = 60, 60
+errs = {k: [] for k in (<span class="s">&quot;EKF&quot;</span>, <span class="s">&quot;UKF&quot;</span>, <span class="s">&quot;CKF&quot;</span>, <span class="s">&quot;Particle&quot;</span>)}
+for run in range(M):
+    x = np.zeros((T, 4))
+    x[0] = x0 + np.sqrt(np.diag(P0)) * rng.standard_normal(4)
+    for k in range(1, T):
+        x[k] = F @ x[k - 1] + np.linalg.cholesky(Q) @ rng.standard_normal(4)
+    y = h(x) + rng.standard_normal((T, 2)) * np.sqrt(np.diag(R))
+    args = (y, f, h, Q, R, x0, P0)
+    for name, t in ((<span class="s">&quot;EKF&quot;</span>, nl.ekf(*args, residual=res)), (<span class="s">&quot;UKF&quot;</span>, nl.ukf(*args, residual=res)), (<span class="s">&quot;CKF&quot;</span>, nl.ckf(*args, residual=res)),
+                    (<span class="s">&quot;Particle&quot;</span>, nl.particle_filter(*args, M=2000, residual=res, roughen=0.05, rng=rng))):
+        errs[name].append(np.sum((t.x - x)[:, [0, 2]] ** 2, axis=1))
+B = nl.pcrlb(f, h, Q, R, lambda M, r: x0 + r.standard_normal((M, 4)) * np.sqrt(np.diag(P0)), P0, T, runs=200, rng=1)
+fig, ax = plt.subplots()
+for (name, e), c, lw in zip(errs.items(), (ps.ORANGE, ps.BLUE, ps.AQUA, ps.VIOLET), (6, 3.5, 1.2, 1.6)):
+    ax.plot(np.sqrt(np.mean(e, 0)), color=c, lw=lw, label=name)   <span class="c"># widths differ because the first three overlap</span>
+ax.plot(np.sqrt(B[:, 0, 0] + B[:, 2, 2]), color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;posterior CRLB&quot;</span>)
+ax.set(title=<span class="s">&quot;Position RMS error over 60 runs&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, ylabel=<span class="s">&quot;error&quot;</span>, ylim=(0, None))
+ax.legend(ncol=5, loc=<span class="s">&quot;upper center&quot;</span>)
+plt.show()</code></pre>
+<figure><img src="12_nonlinear_filters-2.png" alt="Position RMS error over 60 runs" loading="lazy"></figure>
+<p>This problem is only mildly nonlinear, so the three Gaussian filters are indistinguishable and the extra cost of particles buys nothing. Always try the cheap
+filter first.</p>
+<h2>Where Gaussian filters break</h2>
+<p>The growth model measures $x^2/20$, so the sign of the state is ambiguous and the posterior often has two peaks. A point-mass filter on a fine grid
+gives essentially the exact posterior to judge against.</p>
+<pre class='code'><code>f, h = models.growth_model()
+grid = np.linspace(-35, 35, 701)
+score = {k: [] for k in (<span class="s">&quot;grid (reference)&quot;</span>, <span class="s">&quot;particle&quot;</span>, <span class="s">&quot;UKF&quot;</span>, <span class="s">&quot;EKF&quot;</span>)}
+for run in range(20):
+    x = [rng.normal(0, 5**0.5)]
+    for k in range(1, 60):
+        x.append(f(x[-1], k) + 10**0.5 * rng.standard_normal())
+    x = np.array(x)
+    y = x**2 / 20 + rng.standard_normal(60)
+    a = (y, f, h, [[10.0]], [[1.0]], [0.0], [[5.0]])
+    post, mean = nl.point_mass_filter(y, f, h, 10.0, 1.0, grid, norm.pdf(grid, 0, 5**0.5), timed=True)
+    pf = nl.particle_filter(*a, M=1000, timed=True, rng=rng)
+    uk, ek = nl.ukf(*a, timed=True), nl.ekf(*a, timed=True)
+    for name, e in ((<span class="s">&quot;grid (reference)&quot;</span>, mean), (<span class="s">&quot;particle&quot;</span>, pf.x[:, 0]), (<span class="s">&quot;UKF&quot;</span>, uk.x[:, 0]), (<span class="s">&quot;EKF&quot;</span>, ek.x[:, 0])):
+        score[name].append(np.mean((e - x) ** 2))
+for k, v in score.items():
+    print(<span class="s">f&quot;{k:18s} RMS error {np.mean(v)**.5:5.2f}&quot;</span>)
+fig, ax = plt.subplots(figsize=(9, 3.8))
+ax.imshow(np.sqrt(post.T), origin=<span class="s">&quot;lower&quot;</span>, aspect=<span class="s">&quot;auto&quot;</span>, extent=(-0.5, 59.5, -35, 35), cmap=<span class="s">&quot;Blues&quot;</span>)
+ax.plot(x, color=ps.INK, lw=1.2, label=<span class="s">&quot;truth&quot;</span>)
+ax.plot(ek.x[:, 0], color=ps.ORANGE, lw=1.4, label=<span class="s">&quot;EKF&quot;</span>)
+ax.grid(False)
+ax.set(title=<span class="s">&quot;Exact posterior (shading), often two-peaked&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, ylabel=<span class="s">&quot;state&quot;</span>, ylim=(-35, 35))
+ax.legend(loc=<span class="s">&quot;lower right&quot;</span>, ncol=2)
+plt.show()</code></pre>
+<pre class='out'>grid (reference)   RMS error  4.61
+particle           RMS error  4.68
+UKF                RMS error 10.96
+EKF                RMS error 22.80</pre>
+<figure><img src="12_nonlinear_filters-3.png" alt="Exact posterior (shading), often two-peaked" loading="lazy"></figure>
+<h2>Try it</h2>
+<ol>
+<li>Move the target's closest approach from 150 to 20. Which filter suffers first? The bound also drops sharply; which few paths cause that?</li>
+<li>Drop the particle count to 50 and plot <code>extra["ess"]</code>. Then add roughening.</li>
+<li>Try <code>nl.ekf(..., iters=5)</code> on the range-bearing problem with an accurate bearing. When does relinearising help?</li>
+</ol>
+<nav class="pager"><a href="11_robust_filters.html"><span>Previous</span>11. When the model is wrong: H∞, FIR, SVSF and multiple models</a><a href="13_feedback_lqg.html"><span>Next</span>13. Using the estimate: observers, LQR and LQG</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

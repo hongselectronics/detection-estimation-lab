@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11. When the model is wrong: H∞, FIR, SVSF and multiple models</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<main>
+<h1>11. When the model is wrong: H∞, FIR, SVSF and multiple models</h1>
+<p>The Kalman filter is optimal <em>for the model you gave it</em>. These filters give up some of that optimality to survive modelling errors.</p>
+<table>
+<thead>
+<tr>
+<th>Filter</th>
+<th>Idea</th>
+<th>Needs Q, R?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H∞</td>
+<td>bound the worst case, not the average</td>
+<td>as design weights</td>
+</tr>
+<tr>
+<td>UFIR</td>
+<td>least squares over the last N points</td>
+<td>no</td>
+</tr>
+<tr>
+<td>SVSF</td>
+<td>push the estimate toward the measurement with a bounded switch</td>
+<td>no</td>
+</tr>
+<tr>
+<td>IMM</td>
+<td>run several models and weigh them by likelihood</td>
+<td>yes, per model</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Read alongside:</strong> Simon, §10.2, Ch. 11 · Shmaliy &amp; Zhao, Ch. 4, 6, 8 · Setoodeh et al., Ch. 7</p>
+<pre class='code'><code>import numpy as np
+from delab import kalman as kal, models, robust as rob
+from delab import plotstyle as ps
+
+plt = ps.use()
+rms = lambda e: float(np.sqrt(np.mean(e**2)))</code></pre>
+<h2>H∞: prepare for an adversary</h2>
+<p>Treat noise as an opponent with limited energy and require</p>
+<p>0</p>
+<p>The recursion is the Kalman filter with one extra term, 1, that keeps the covariance (and so the gain) larger. At 2 it <em>is</em> the
+Kalman filter. Too large a 3 asks for the impossible, and no solution exists.</p>
+<pre class='code'><code>F, Q = models.constant_velocity(1.0, 0.001)
+H, R, x0, P0 = np.array([[1.0, 0]]), np.array([[1.0]]), np.zeros(2), np.eye(2)
+print(<span class="s">&quot;theta   nominal RMS   RMS with an unmodelled constant acceleration of 0.02&quot;</span>)
+for th in (0.0, 0.1, 0.2, 0.3):
+    a, b = [], []
+    for seed in range(100):
+        x, y = kal.simulate(F, H, Q, R, x0, 100, rng=seed)
+        xb, yb = kal.simulate(F, H, Q, R, x0, 100, B=np.array([[0.5], [1.0]]), u=np.full(100, 0.02), rng=seed)
+        a.append(rob.hinf(y, F, H, Q, R, x0, P0, th).x[20:, 0] - x[20:, 0])
+        b.append(rob.hinf(yb, F, H, Q, R, x0, P0, th).x[20:, 0] - xb[20:, 0])
+    print(<span class="s">f&quot;{th:4.2f}   {rms(np.array(a)):8.3f}      {rms(np.array(b)):8.3f}&quot;</span>)</code></pre>
+<pre class='out'>theta   nominal RMS   RMS with an unmodelled constant acceleration of 0.02</pre>
+<pre class='out'>0.00      0.471         0.735</pre>
+<pre class='out'>0.10      0.473         0.700</pre>
+<pre class='out'>0.20      0.478         0.668</pre>
+<pre class='out'>0.30      0.488         0.640</pre>
+<p>A little accuracy is lost when the model is right, and much more is saved when it is wrong.</p>
+<h2>UFIR: a finite memory cannot be poisoned for long</h2>
+<p>The unbiased FIR filter ignores noise statistics and initial conditions and fits the last 0 measurements. Small 1 is noisy, large 2 is biased by process noise,
+and there is an optimum between them.</p>
+<pre class='code'><code>F, Q = models.constant_velocity(1.0, 0.01)
+R = np.array([[9.0]])
+runs = [kal.simulate(F, H, Q, R, x0, 200, rng=s) for s in range(30)]
+Ns = np.unique(np.round(np.geomspace(3, 100, 16)).astype(int))
+err = [rms(np.array([rob.ufir_batch(y, F, H, N).x[100:, 0] - x[100:, 0] for x, y in runs])) for N in Ns]
+best = rms(np.array([kal.kf(y, F, H, Q, R, x0, P0).x[100:, 0] - x[100:, 0] for x, y in runs]))
+fig, ax = plt.subplots()
+ax.semilogx(Ns, err, <span class="s">&quot;o-&quot;</span>, color=ps.BLUE, label=<span class="s">&quot;UFIR&quot;</span>)
+ax.axhline(best, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1.2, label=<span class="s">&quot;Kalman, exact Q and R&quot;</span>)
+ax.set(title=<span class="s">&quot;Choosing the averaging horizon&quot;</span>, xlabel=<span class="s">&quot;horizon N&quot;</span>, ylabel=<span class="s">&quot;position RMS error&quot;</span>, ylim=(0, None))
+ax.legend()
+plt.show()
+Nopt = int(Ns[np.argmin(err)])
+print(<span class="s">&quot;best horizon&quot;</span>, Nopt)</code></pre>
+<figure><img src="11_robust_filters-1.png" alt="Choosing the averaging horizon" loading="lazy"></figure>
+<pre class='out'>best horizon 19</pre>
+<p>Now give the Kalman filter badly wrong noise levels and disturb the target for a few steps. UFIR's settings do not change.</p>
+<pre class='code'><code>rng = np.random.default_rng(11)
+T = 300
+x = np.zeros((T, 2))
+Lq = np.linalg.cholesky(Q)
+for k in range(1, T):
+    kick = np.array([0, 3.0]) if 150 &lt;= k &lt; 155 else 0
+    x[k] = F @ x[k - 1] + Lq @ rng.standard_normal(2) + kick
+y = x[:, :1] + 3 * rng.standard_normal((T, 1))
+filters = {
+    <span class="s">&quot;Kalman, exact noise&quot;</span>: (kal.kf(y, F, H, Q, R, x0, P0).x, ps.INK),
+    <span class="s">&quot;Kalman, Q 100× too small&quot;</span>: (kal.kf(y, F, H, Q / 100, R, x0, P0).x, ps.ORANGE),
+    <span class="s">f&quot;UFIR, N = {Nopt}&quot;</span>: (rob.ufir(y, F, H, Nopt).x, ps.BLUE),
+}
+fig, ax = plt.subplots()
+for name, (est, c) in filters.items():
+    ax.plot(est[:, 0] - x[:, 0], color=c, lw=1.6, label=name)
+    e = est[:, 0] - x[:, 0]
+    print(<span class="s">f&quot;{name:26s} RMS before {rms(e[50:150]):5.2f}   during and after {rms(e[150:220]):6.2f}&quot;</span>)
+ax.set(title=<span class="s">&quot;Position error; velocity kicked during steps 150-154&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, xlim=(100, 260))
+ax.legend()
+plt.show()</code></pre>
+<pre class='out'>Kalman, exact noise        RMS before  1.43   during and after  11.78
+Kalman, Q 100× too small   RMS before  2.71   during and after  76.22
+UFIR, N = 19               RMS before  1.50   during and after  12.07</pre>
+<figure><img src="11_robust_filters-2.png" alt="Position error; velocity kicked during steps 150-154" loading="lazy"></figure>
+<h2>SVSF: switching with a soft edge</h2>
+<p>The corrective term always points toward the measurement and is large enough to guarantee convergence. The raw version chatters; replacing
+0 with a saturation of width 1 removes the chatter inside the boundary layer.</p>
+<pre class='code'><code>A = np.array([[1, 0.05], [-0.4, 0.95]])
+xs, ys = kal.simulate(A, np.eye(2), 1e-5 * np.eye(2), 0.01 * np.eye(2), [1, 0], 200, rng=2)
+wrong = lambda z: A @ z * np.array([1.0, 0.8])         <span class="c"># model error in the second state</span>
+for psi in (None, 0.2, 0.5, 1.0):
+    t = rob.svsf(ys, wrong, np.eye(2), [0, 0], gamma=0.1, psi=None if psi is None else [psi, psi])
+    print(<span class="s">f&quot;boundary {str(psi):5s} RMS error {rms(t.x[20:] - xs[20:]):.3f}&quot;</span>)
+print(<span class="s">f&quot;raw measurement RMS error {rms(ys[20:] - xs[20:]):.3f}&quot;</span>)</code></pre>
+<pre class='out'>boundary None  RMS error 0.100
+boundary 0.2   RMS error 0.095
+boundary 0.5   RMS error 0.079
+boundary 1.0   RMS error 0.105
+raw measurement RMS error 0.100</pre>
+<p>With no boundary layer the SVSF simply hugs the noisy measurements (slightly overshooting them). A sensible boundary filters; one that is too
+wide starts to trust the wrong model.</p>
+<h2>IMM: hedge between models</h2>
+<p><em>This goes a step beyond Simon's static multiple-model estimator by letting the active model switch.</em> A target flies straight, turns, and flies straight again.</p>
+<pre class='code'><code>rng = np.random.default_rng(3)
+H2 = np.array([[1, 0, 0, 0], [0, 0, 1.0, 0]])
+R2 = 100 * np.eye(2)
+CV, CT = models.constant_velocity(1.0, dims=2)[0], models.coordinated_turn(0.12)
+x = np.zeros((150, 4))
+x[0] = [0, 20, 0, 0]
+for k in range(1, 150):
+    x[k] = (CT if 60 &lt;= k &lt; 90 else CV) @ x[k - 1]
+y = x[:, [0, 2]] + 10 * rng.standard_normal((150, 2))
+q = models.constant_velocity(1.0, 0.05, dims=2)[1]
+bank = [(CV, H2, q, R2), (CT, H2, q, R2), (models.coordinated_turn(-0.12), H2, q, R2)]
+trans = np.full((3, 3), 0.02) + 0.94 * np.eye(3)
+start = (np.array([0, 20, 0, 0.0]), np.diag([100, 25, 100, 25.0]))
+im = kal.imm(y, bank, trans, *start)
+single = kal.kf(y, CV, H2, q, R2, *start)
+pos = lambda t: np.hypot(*(t.x[:, [0, 2]] - x[:, [0, 2]]).T)
+fig, ax = plt.subplots(1, 2, figsize=(9.8, 3.6))
+ax[0].plot(pos(single), color=ps.ORANGE, label=<span class="s">&quot;constant velocity only&quot;</span>)
+ax[0].plot(pos(im), color=ps.BLUE, label=<span class="s">&quot;IMM&quot;</span>)
+ax[0].axvspan(60, 90, color=ps.GRID, zorder=0)
+ax[0].set(title=<span class="s">&quot;Position error (turn shaded)&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>)
+ax[0].legend()
+for i, (c, l) in enumerate(((ps.INK, <span class="s">&quot;straight&quot;</span>), (ps.BLUE, <span class="s">&quot;left turn&quot;</span>), (ps.ORANGE, <span class="s">&quot;right turn&quot;</span>))):
+    ax[1].plot(im.extra[<span class="s">&quot;mu&quot;</span>][:, i], color=c, label=l)
+ax[1].set(title=<span class="s">&quot;Model probability&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>)
+ax[1].legend(loc=<span class="s">&quot;center right&quot;</span>)
+plt.show()
+print(<span class="s">f&quot;RMS error during turn: single model {rms(pos(single)[60:90]):.1f}, IMM {rms(pos(im)[60:90]):.1f}&quot;</span>)</code></pre>
+<figure><img src="11_robust_filters-3.png" alt="Position error (turn shaded). Model probability" loading="lazy"></figure>
+<pre class='out'>RMS error during turn: single model 64.6, IMM 7.8</pre>
+<h2>Try it</h2>
+<ol>
+<li>Increase <code>theta</code> until <code>rob.hinf</code> raises an error. How does the error behave just below the limit?</li>
+<li>Compare <code>rob.ml_fir</code> with UFIR at the same horizon. When does knowing Q and R help?</li>
+<li>Give the IMM a turn rate that is wrong by a factor of two. Does it still beat the single model?</li>
+</ol>
+<nav class="pager"><a href="10_kalman_numerics.html"><span>Previous</span>10. Kalman filters that survive finite precision</a><a href="12_nonlinear_filters.html"><span>Next</span>12. Nonlinear filtering: EKF, UKF, CKF and particles</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>
