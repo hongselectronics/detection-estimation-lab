@@ -9,8 +9,9 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/01_random_signals.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/01_random_signals.py">Source on GitHub</a></p>
 <h1>1. Random signals and second-order statistics</h1>
 <p>Almost everything in this lab rests on two facts: a zero-mean Gaussian process is completely
 described by its autocorrelation, and a linear filter changes that autocorrelation in a
@@ -24,9 +25,9 @@ plt = ps.use()
 rng = np.random.default_rng(1)</code></pre>
 <h2>Colouring white noise</h2>
 <p>An autoregressive process feeds its own past back:</p>
-<p>0</p>
+<p>$$x[n] = -\sum_{i=1}^{p} a_i\,x[n-i] + u[n], \qquad u[n]\sim\mathcal N(0,\sigma_u^2)$$</p>
 <p>Its power spectral density follows from the filter alone:</p>
-<p>1</p>
+<p>$$P_{xx}(f) = \frac{\sigma_u^2}{\left|1+\sum_i a_i e^{-j2\pi f i}\right|^2}$$</p>
 <p>Complex poles near the unit circle give a narrow resonance.</p>
 <pre class='code'><code>pole = 0.95 * np.exp(2j * np.pi * 0.15)
 a = np.real(np.poly([pole, pole.conj()]))[1:]
@@ -59,7 +60,7 @@ smoother ones, so you have to average.</p>
 N=  4096: std/mean of one periodogram 1.00,  16-segment average 0.26
 N= 65536: std/mean of one periodogram 1.00,  16-segment average 0.25</pre>
 <h2>Autocorrelation: bias against variance</h2>
-<p>Dividing by 0 biases the estimate toward zero at large lags, and dividing by 1 removes the
+<p>Dividing by $N$ biases the estimate toward zero at large lags, and dividing by $N-k$ removes the
 bias. The biased version is still the usual choice: its matrix is always positive semidefinite, and its
 large-lag values are far less noisy.</p>
 <pre class='code'><code>short = sig.ar_process(a, 100, rng=rng)

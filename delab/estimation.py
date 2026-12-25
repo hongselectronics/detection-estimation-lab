@@ -50,6 +50,27 @@ def crlb_sinusoid(A, var, N):
     )
 
 
+def fim_cgaussian(dmu, C, dC=None):
+    """Fisher information for circular complex data x ~ CN(mu(theta), C(theta)), theta real."""
+    dmu = np.asarray(dmu)
+    dmu = dmu[:, None] if dmu.ndim == 1 else dmu
+    Ci = np.linalg.inv(C)
+    J = 2 * (dmu.conj().T @ Ci @ dmu).real
+    if dC is not None:
+        A = [Ci @ D for D in dC]
+        J = J + np.array([[np.trace(a @ b).real for b in A] for a in A])
+    return J
+
+
+def crlb_ctone(A, var, N):
+    """CRLBs for the complex tone A exp(j(2 pi f n + phi)) in circular noise of variance ``var``."""
+    return dict(
+        A=var / (2 * N),
+        f=6 * var / ((2 * np.pi) ** 2 * A**2 * N * (N**2 - 1)),
+        phi=var * (2 * N - 1) / (A**2 * N * (N + 1)),
+    )
+
+
 # ---------------------------------------------------------------- linear models
 def least_squares(x, H, W=None):
     """(Weighted) least squares. Returns (theta_hat, minimum weighted squared error)."""
@@ -149,6 +170,20 @@ def mle_sinusoid(x, pad=8):
     f = minimize_scalar(neg, bounds=(lo, hi), method="bounded", options=dict(xatol=1e-12)).x
     a, b = np.linalg.lstsq(basis(f), x, rcond=None)[0]
     return np.hypot(a, b), f, np.arctan2(-b, a)
+
+
+def mle_ctone(x, pad=8):
+    """MLE of (A, f, phi) for one complex tone in circular white noise; f lies in [-0.5, 0.5)."""
+    x = np.asarray(x, complex)
+    N = len(x)
+    n = np.arange(N)
+    nfft = pad * N
+    f0 = np.fft.fftfreq(nfft)[np.argmax(np.abs(np.fft.fft(x, nfft)))]
+    corr = lambda f: np.exp(-2j * np.pi * f * n) @ x / N
+    f = minimize_scalar(lambda f: -abs(corr(f)), bounds=(f0 - 1 / nfft, f0 + 1 / nfft), method="bounded",
+                        options=dict(xatol=1e-12)).x
+    c = corr(f)
+    return abs(c), (f + 0.5) % 1 - 0.5, np.angle(c)
 
 
 def yule_walker(x, p):

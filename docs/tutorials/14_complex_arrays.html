@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>14. Complex data and sensor arrays</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
+<main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/14_complex_arrays.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/14_complex_arrays.py">Source on GitHub</a></p>
+<h1>14. Complex data and sensor arrays</h1>
+<p>A receiver that mixes to baseband hands you $I + jQ$, not a real waveform. Almost every result so far carries over with a
+transpose changed to a conjugate transpose, and a few constants change. Then a row of antennas turns out to be the same
+mathematics again: direction of arrival is a frequency measured across space instead of time.</p>
+<p><strong>Read alongside:</strong> Kay I, Ch. 15 · Kay II, Ch. 13</p>
+<pre class='code'><code>import numpy as np
+from delab import arrays as arr, detection as det, estimation as est, signals as sig
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(14)
+deg = np.degrees</code></pre>
+<h2>A tone in circular noise</h2>
+<p>Circular complex noise has independent real and imaginary parts, each with half the variance $\sigma^2$. A complex tone
+$A e^{j(2\pi f n+\phi)}$ is one rotating phasor: it has no mirror image at $-f$, so $f$ can lie anywhere in $(-\tfrac12,\tfrac12)$.
+Its bounds are</p>
+<p>$$\operatorname{var}(\hat f)\ge\frac{6\sigma^2}{(2\pi)^2A^2N(N^2-1)},\qquad \operatorname{var}(\hat A)\ge\frac{\sigma^2}{2N}$$</p>
+<p>At equal signal-to-noise ratio that frequency bound is half the one for a real tone (tutorial 2), because every IQ sample is two
+real measurements. The MLE is again the peak of the periodogram, and it again breaks down below a threshold SNR.</p>
+<pre class='code'><code>N, M, f0 = 32, 300, -0.21
+n = np.arange(N)
+snr_db = np.arange(-14, 11, 2)
+rmse, bound = [], []
+for s in snr_db:
+    v = 10 ** (-s / 10)
+    fh = [est.mle_ctone(np.exp(1j * (2 * np.pi * f0 * n + rng.uniform(0, 2 * np.pi))) + sig.cwhite(N, v, rng))[1] for _ in range(M)]
+    rmse.append(np.sqrt(np.mean((np.array(fh) - f0) ** 2)))
+    bound.append(np.sqrt(est.crlb_ctone(1, v, N)[<span class="s">&quot;f&quot;</span>]))
+fig, ax = plt.subplots()
+ax.semilogy(snr_db, rmse, <span class="s">&quot;o-&quot;</span>, color=ps.BLUE, label=<span class="s">&quot;MLE, Monte Carlo&quot;</span>)
+ax.semilogy(snr_db, bound, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;CRLB&quot;</span>)
+ax.set(title=<span class="s">&quot;Frequency of a complex tone from 32 IQ samples&quot;</span>, xlabel=<span class="s">&quot;SNR (dB)&quot;</span>, ylabel=<span class="s">&quot;RMS error (cycles/sample)&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="14_complex_arrays-1.png" alt="Frequency of a complex tone from 32 IQ samples" loading="lazy"></figure>
+<h2>What not knowing the phase costs</h2>
+<p>With the phase known you correlate and keep the real part. Without it, the real part could be anything, so you take the
+magnitude: $T=|\mathbf s^H\mathbf x|^2$. Under noise alone $T$ is exponential, which is why so many radar thresholds are logarithms.
+A target whose echo strength fluctuates (Swerling 1) costs far more than the unknown phase does.</p>
+<pre class='code'><code>pfa = 1e-6
+db = np.linspace(0, 25, 500)
+snr = 10 ** (db / 10)
+curves = {<span class="s">&quot;phase known&quot;</span>: (det.pd_coherent(snr, pfa), ps.INK), <span class="s">&quot;phase unknown&quot;</span>: (det.pd_noncoherent(snr, pfa), ps.BLUE),
+          <span class="s">&quot;phase unknown, fluctuating target&quot;</span>: (det.pd_noncoherent(snr, pfa, swerling=1), ps.ORANGE)}
+fig, ax = plt.subplots()
+for name, (pd, c) in curves.items():
+    ax.plot(db, pd, color=c, label=name)
+    print(<span class="s">f&quot;{name:34s} needs {db[np.searchsorted(pd, 0.9)]:5.1f} dB for Pd = 0.9&quot;</span>)
+ax.set(title=<span class="s">&quot;One pulse, $P_{FA}=10^{-6}$&quot;</span>, xlabel=<span class="s">&quot;energy / noise variance (dB)&quot;</span>, ylabel=<span class="s">&quot;$P_D$&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<pre class='out'>phase known                        needs  12.6 dB for Pd = 0.9
+phase unknown                      needs  13.2 dB for Pd = 0.9
+phase unknown, fluctuating target  needs  21.2 dB for Pd = 0.9</pre>
+<figure><img src="14_complex_arrays-2.png" alt="One pulse, $P_{FA}=10^{-6}$" loading="lazy"></figure>
+<p>Adding $n$ pulses <em>in phase</em> buys exactly $10\log_{10}n$ dB. If the phase changes from pulse to pulse you can only add magnitudes, and
+the gain falls short. The shortfall is the integration loss.</p>
+<pre class='code'><code>db = np.linspace(-25, 20, 4000)
+snr = 10 ** (db / 10)
+need = lambda pd: db[np.searchsorted(pd, 0.9)]
+one = need(det.pd_noncoherent(snr, pfa))
+print(<span class="s">&quot;pulses   coherent gain   noncoherent gain   loss&quot;</span>)
+for k in (10, 100, 1000):
+    c, nc = need(det.pd_coherent(snr, pfa)) - need(det.pd_coherent(snr, pfa, k)), one - need(det.pd_noncoherent(snr, pfa, k))
+    print(<span class="s">f&quot;{k:5d} {c:12.1f} dB {nc:14.1f} dB {c - nc:9.1f} dB&quot;</span>)</code></pre>
+<pre class='out'>pulses   coherent gain   noncoherent gain   loss
+   10         10.0 dB            7.9 dB       2.1 dB
+  100         20.0 dB           14.4 dB       5.5 dB
+ 1000         30.0 dB           20.1 dB       9.9 dB</pre>
+<h2>An array measures frequency across space</h2>
+<p>A plane wave from angle $\theta$ reaches each element of a line array a little later than the last. For half-wavelength spacing,
+element $k$ sees the phase $\pi k\sin\theta$, so a snapshot across the array is a complex tone with spatial frequency
+$\tfrac12\sin\theta$. Everything about tones now applies: the plain beamformer is a periodogram, and its resolution is one beamwidth,
+about $100^\circ/m$ for $m$ elements.</p>
+<p>Two transmitters $9^\circ$ apart on a 10-element array sit inside one beamwidth.</p>
+<pre class='code'><code>m, snaps = 10, 200
+true = np.radians([-4.0, 5.0])
+X = arr.snapshots(true, [3.0, 3.0], m, snaps, rng=rng)        <span class="c"># each about 5 dB above the noise at one element</span>
+R = arr.scm(X)
+grid = np.radians(np.linspace(-40, 40, 1601))
+fig, ax = plt.subplots()
+for name, P, c in ((<span class="s">&quot;beamformer&quot;</span>, arr.bartlett(R, grid), ps.ORANGE), (<span class="s">&quot;Capon&quot;</span>, arr.capon(R, grid), ps.AQUA), (<span class="s">&quot;MUSIC&quot;</span>, arr.music(R, 2, grid), ps.BLUE)):
+    ax.plot(deg(grid), 10 * np.log10(P / P.max()), color=c, label=name)
+for t in true:
+    ax.axvline(deg(t), color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax.set(title=<span class="s">&quot;Spatial spectra of the same 200 snapshots (true directions dashed)&quot;</span>, xlabel=<span class="s">&quot;angle (degrees)&quot;</span>, ylabel=<span class="s">&quot;dB below peak&quot;</span>, ylim=(-45, 2))
+ax.legend()
+plt.show()
+print(<span class="s">&quot;sources detected from the eigenvalues (MDL):&quot;</span>, arr.n_sources(R, snaps))
+print(<span class="s">&quot;root-MUSIC:&quot;</span>, np.round(deg(arr.root_music(R, 2)), 2), <span class="s">&quot;  ESPRIT:&quot;</span>, np.round(deg(arr.esprit(R, 2)), 2), <span class="s">&quot;  truth: [-4.  5.]&quot;</span>)</code></pre>
+<figure><img src="14_complex_arrays-3.png" alt="Spatial spectra of the same 200 snapshots (true directions dashed)" loading="lazy"></figure>
+<pre class='out'>sources detected from the eigenvalues (MDL): 2
+root-MUSIC: [-3.95  4.97]   ESPRIT: [-3.95  4.95]   truth: [-4.  5.]</pre>
+<p>Capon and MUSIC resolve the pair because they use the <em>structure</em> of the covariance matrix, not only the power in each direction.
+MUSIC splits its eigenvectors into a signal subspace and a noise subspace and looks for steering vectors orthogonal to the noise.</p>
+<p>How accurate can a direction be? The bound has the same shape as the frequency bound, with the array length cubed:</p>
+<p>$$\operatorname{var}(\hat\theta)\ge\frac{6}{n\,\text{SNR}\,m(m^2-1)}\cdot\frac{1+1/(m\,\text{SNR})}{(\pi\cos\theta)^2}$$</p>
+<pre class='code'><code>th, n_snap = np.radians(10.0), 50
+print(<span class="s">&quot;SNR per element   root-MUSIC RMS error   bound&quot;</span>)
+for s_db in (-10, 0, 10, 20):
+    s = 10 ** (s_db / 10)
+    e = [arr.root_music(arr.scm(arr.snapshots([th], [s], m, n_snap, rng=rng)), 1)[0] - th for _ in range(400)]
+    print(<span class="s">f&quot;{s_db:8d} dB {deg(np.sqrt(np.mean(np.square(e)))):17.3f}° {deg(np.sqrt(arr.crlb_doa(th, s, m, n_snap))):12.3f}°&quot;</span>)</code></pre>
+<pre class='out'>SNR per element   root-MUSIC RMS error   bound</pre>
+<pre class='out'>     -10 dB             4.634°        0.912°
+       0 dB             0.216°        0.214°</pre>
+<pre class='out'>      10 dB             0.065°        0.065°</pre>
+<pre class='out'>      20 dB             0.020°        0.020°</pre>
+<h2>Multipath breaks the subspace</h2>
+<p>If the second arrival is a reflection of the first, the two are perfectly correlated. The signal part of the covariance then has rank one
+however many paths there are, and the subspace split fails. Averaging the covariance over overlapping subarrays restores the rank,
+at the price of a shorter array.</p>
+<pre class='code'><code>Xc = arr.snapshots(true, [3.0, 3.0], m, snaps, coherent=True, rng=rng)
+Rc = arr.scm(Xc)
+top = lambda M: np.round(np.sort(np.linalg.eigvalsh(M))[::-1][:3], 2)
+print(<span class="s">&quot;largest eigenvalues, independent sources:&quot;</span>, top(R))
+print(<span class="s">&quot;largest eigenvalues, coherent sources:   &quot;</span>, top(Rc), <span class="s">&quot; &lt;- only one stands out&quot;</span>)
+print(<span class="s">&quot;root-MUSIC on coherent data:             &quot;</span>, np.round(deg(arr.root_music(Rc, 2)), 2))
+print(<span class="s">&quot;after smoothing over 7-element subarrays:&quot;</span>, np.round(deg(arr.root_music(arr.spatial_smooth(Rc, 7), 2)), 2))</code></pre>
+<pre class='out'>largest eigenvalues, independent sources: [42.35 24.66  1.32]
+largest eigenvalues, coherent sources:    [45.59  1.4   1.24]  &lt;- only one stands out
+root-MUSIC on coherent data:              [-7.13  8.12]
+after smoothing over 7-element subarrays: [-4.39  5.38]</pre>
+<h2>Adaptive beamforming: put a null on the jammer</h2>
+<p>The MVDR beamformer keeps unit gain toward the target and minimises everything else:</p>
+<p>$$\mathbf w=\frac{\mathbf R^{-1}\mathbf a(\theta_0)}{\mathbf a^H(\theta_0)\mathbf R^{-1}\mathbf a(\theta_0)}$$</p>
+<p>It is the generalised matched filter of tutorial 6 with space in place of time. Against a jammer 30 dB above the noise it gives
+up almost nothing.</p>
+<pre class='code'><code>m, jam = 12, np.radians(18.0)
+Rn = arr.covariance([jam], [1000.0], m)
+w_conv, w_mvdr = arr.steering(0.0, m) / m, arr.mvdr_weights(Rn, 0.0)
+wide = np.radians(np.linspace(-90, 90, 1801))
+fig, ax = plt.subplots()
+ax.plot(deg(wide), 10 * np.log10(arr.pattern(w_conv, wide) + 1e-12), color=ps.ORANGE, label=<span class="s">&quot;plain beamformer&quot;</span>)
+ax.plot(deg(wide), 10 * np.log10(arr.pattern(w_mvdr, wide) + 1e-12), color=ps.BLUE, label=<span class="s">&quot;MVDR&quot;</span>)
+ax.axvline(deg(jam), color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax.set(title=<span class="s">&quot;Beam patterns; jammer at 18° (dashed)&quot;</span>, xlabel=<span class="s">&quot;angle (degrees)&quot;</span>, ylabel=<span class="s">&quot;gain (dB)&quot;</span>, ylim=(-80, 3))
+ax.legend()
+plt.show()
+for name, w in ((<span class="s">&quot;plain&quot;</span>, w_conv), (<span class="s">&quot;MVDR&quot;</span>, w_mvdr)):
+    print(<span class="s">f&quot;{name:6s} output SINR {10 * np.log10(arr.sinr(w, 0.0, 1.0, Rn)):6.1f} dB   (no jammer at all: {10 * np.log10(m):.1f} dB)&quot;</span>)</code></pre>
+<figure><img src="14_complex_arrays-4.png" alt="Beam patterns; jammer at 18° (dashed)" loading="lazy"></figure>
+<pre class='out'>plain  output SINR   -8.0 dB   (no jammer at all: 10.8 dB)
+MVDR   output SINR   10.8 dB   (no jammer at all: 10.8 dB)</pre>
+<p>In practice $\mathbf R$ is estimated from $K$ snapshots, and the estimate is noisy. The fraction of the ideal SINR that survives
+follows a Beta distribution with mean $(K-m+2)/(K+1)$, so about $2m$ snapshots cost 3 dB. Adding a small multiple of the
+identity to $\hat{\mathbf R}$ (diagonal loading) recovers most of it.</p>
+<pre class='code'><code>best = arr.sinr(w_mvdr, 0.0, 1.0, Rn)
+L = np.linalg.cholesky(Rn)
+Ks = np.array([12, 14, 18, 24, 36, 48, 72])
+loss = np.zeros((2, len(Ks)))
+for i, K in enumerate(Ks):
+    for _ in range(300):
+        Rh = arr.scm(sig.cwhite((K, m), 1.0, rng) @ L.T)
+        for j, load in enumerate((0.0, 10.0)):
+            loss[j, i] += arr.sinr(arr.mvdr_weights(Rh, 0.0, loading=load), 0.0, 1.0, Rn) / best / 300
+fig, ax = plt.subplots()
+ax.plot(Ks, 10 * np.log10(loss[0]), <span class="s">&quot;o-&quot;</span>, color=ps.ORANGE, label=<span class="s">&quot;sample covariance&quot;</span>)
+ax.plot(Ks, 10 * np.log10(loss[1]), <span class="s">&quot;o-&quot;</span>, color=ps.BLUE, label=<span class="s">&quot;with diagonal loading&quot;</span>)
+ax.plot(Ks, 10 * np.log10((Ks - m + 2) / (Ks + 1)), color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;theory, no loading&quot;</span>)
+ax.set(title=<span class="s">&quot;SINR lost to a noisy covariance estimate, 12 elements&quot;</span>, xlabel=<span class="s">&quot;training snapshots K&quot;</span>, ylabel=<span class="s">&quot;loss (dB)&quot;</span>)
+ax.legend()
+plt.show()</code></pre>
+<figure><img src="14_complex_arrays-5.png" alt="SINR lost to a noisy covariance estimate, 12 elements" loading="lazy"></figure>
+<h2>Detection when the covariance is unknown</h2>
+<p>Plug the estimated covariance into the matched filter and the threshold must account for the estimate's randomness. The adaptive
+matched filter and Kelly's GLRT both have false-alarm rates that depend only on $m$ and $K$, never on the interference itself.
+This is CFAR again (tutorial 8), now against any spatial structure.</p>
+<pre class='code'><code>m, K, pfa, T = 8, 24, 1e-2, 40_000
+s = arr.steering(0.0, m)
+print(<span class="s">&quot;environment              AMF Pfa    Kelly Pfa   (design 0.010)&quot;</span>)
+for name, power in ((<span class="s">&quot;white noise only&quot;</span>, 0.0), (<span class="s">&quot;jammer 40 dB above noise&quot;</span>, 1e4)):
+    L = np.linalg.cholesky(arr.covariance([0.4], [power], m))
+    Z = sig.cwhite((T, K, m), 1.0, rng) @ L.T
+    Rh = np.swapaxes(Z, 1, 2) @ Z.conj() / K
+    x = sig.cwhite((T, m), 1.0, rng) @ L.T
+    a = np.mean(arr.amf(x, s, Rh) &gt; arr.adaptive_threshold(<span class="s">&quot;amf&quot;</span>, m, K, pfa))
+    k = np.mean(arr.kelly(x, s, Rh, K) &gt; arr.adaptive_threshold(<span class="s">&quot;kelly&quot;</span>, m, K, pfa))
+    print(<span class="s">f&quot;{name:24s} {a:.4f}     {k:.4f}&quot;</span>)</code></pre>
+<pre class='out'>environment              AMF Pfa    Kelly Pfa   (design 0.010)</pre>
+<pre class='out'>white noise only         0.0090     0.0097</pre>
+<pre class='out'>jammer 40 dB above noise 0.0099     0.0106</pre>
+<h2>Try it</h2>
+<ol>
+<li>Halve the number of snapshots in the two-transmitter example until MUSIC stops resolving them. Does Capon fail earlier or later?</li>
+<li>Give MUSIC the wrong number of sources (1, then 3). Which mistake is worse?</li>
+<li>Point the MVDR beam 2° off the true target direction and include the target in the covariance. The beamformer nulls the
+   signal you wanted. Then add diagonal loading.</li>
+<li>Space the elements a full wavelength apart (<code>d=1.0</code>). Where does the second, false peak appear, and why?</li>
+</ol>
+<nav class="pager"><a href="13_feedback_lqg.html"><span>Previous</span>13. Using the estimate: observers, LQR and LQG</a><i></i></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

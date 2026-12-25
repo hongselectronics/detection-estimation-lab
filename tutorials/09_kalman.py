@@ -9,7 +9,7 @@
 #
 # It is the exact posterior mean for linear Gaussian models, and the best linear filter for any noise with those covariances.
 #
-# **Read alongside:** Kay I, Ch. 13 · Simon, Ch. 4, 5, 9, §10.1 · Wang & Guan, Ch. 7 · Shmaliy & Zhao, §3.2–3.3 · Setoodeh et al., §5.2–5.3
+# **Read alongside:** Kay I, Ch. 13 · Simon, Ch. 4, 5, 8, 9, §10.1 · Wang & Guan, Ch. 7 · Shmaliy & Zhao, §3.2–3.3 · Setoodeh et al., §5.2–5.3
 
 # %%
 import numpy as np
@@ -87,6 +87,47 @@ print(f"EM estimate  Q = {Qe[0,0]:.3f} (true 0.3)   R = {Re[0,0]:.3f} (true 4.0)
 # %%
 K, P = kal.steady_state(F, H, Q, R)
 print("steady-state gain", np.round(K.ravel(), 4), "  running filter after 120 steps", np.round(f.K[-1].ravel(), 4))
+
+# %% [markdown]
+# ## A little delay buys most of the smoother
+#
+# The smoother above needs the whole record. A fixed-lag smoother reports each state a few steps late instead, using only the
+# measurements that have arrived by then. Most of the smoother's improvement comes from the first few steps of delay.
+
+# %%
+print("delay (steps)   position RMS error   predicted by the filter")
+runs = [kal.simulate(F, H, Q, R, x0, 120, rng=seed) for seed in range(100)]
+for lag in (0, 1, 2, 5, 10, 20, 120):
+    out = [(kal.fixed_lag(kal.kf(yy, F, H, Q, R, x0, P0), F, lag), xx) for xx, yy in runs]
+    err = np.sqrt(np.mean([(t.x[20:100, 0] - xx[20:100, 0]) ** 2 for t, xx in out]))
+    print(f"{'whole record' if lag == 120 else lag:>12} {err:16.2f} {np.sqrt(out[0][0].P[60, 0, 0]):20.2f}")
+
+# %% [markdown]
+# ## Continuous time is the limit of small steps
+#
+# For $\dot{\mathbf x}=\mathbf A\mathbf x+\mathbf w$, $\mathbf y=\mathbf C\mathbf x+\mathbf v$ the covariance obeys a differential Riccati equation,
+#
+# $$\dot{\mathbf P}=\mathbf A\mathbf P+\mathbf P\mathbf A^T+\mathbf Q_c-\mathbf P\mathbf C^T\mathbf R_c^{-1}\mathbf C\mathbf P$$
+#
+# Here $\mathbf Q_c$ and $\mathbf R_c$ are noise *intensities*. A sensor sampled every $\Delta t$ seconds with the same intensity has variance
+# $\mathbf R_c/\Delta t$ per sample: sampling faster gives noisier samples, and the information per second stays fixed.
+
+# %%
+from delab import control as ctl
+
+A, C, Qc, Rc = np.array([[0, 1.0], [0, 0]]), np.array([[1.0, 0]]), np.diag([0, 0.02]), np.array([[25.0]])
+Kc, Pc = kal.bucy_steady(A, C, Qc, Rc)
+print(f"continuous-time filter: position variance {Pc[0, 0]:.2f}")
+print("sample period   just before a sample   just after")
+for dt in (5.0, 1.0, 0.1, 0.01):
+    Fd, Qd = ctl.discretize_noise(A, Qc, dt)
+    Kd, Pd = kal.steady_state(Fd, C, Qd, Rc / dt)
+    after = (np.eye(2) - Kd @ C) @ Pd
+    print(f"{dt:10.2f} s {Pd[0, 0]:18.2f} {after[0, 0]:16.2f}")
+
+# %% [markdown]
+# Between samples the uncertainty grows, and each sample knocks it back down. As the step shrinks, that sawtooth closes onto the
+# continuous-time value.
 
 # %% [markdown]
 # ## Try it

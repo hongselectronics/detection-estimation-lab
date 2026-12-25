@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>delab API reference</title>
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body class="tutorial api">
+<header class="top"><a class="home" href="index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="index.html#demos">Demos</a><a href="index.html#tutorials">Tutorials</a><a href="api.html">API</a></nav></header>
+<main>
+<h1>API reference</h1>
+<p>Version 0.2.0. Generated from the docstrings, so <code>help(delab.kalman.kf)</code> in Python shows the same text.</p>
+<p class="links"><a href="#signals">signals</a><a href="#estimation">estimation</a><a href="#detection">detection</a><a href="#kalman">kalman</a><a href="#robust">robust</a><a href="#nonlinear">nonlinear</a><a href="#arrays">arrays</a><a href="#control">control</a><a href="#models">models</a><a href="#plotstyle">plotstyle</a></p>
+<h2 id="signals">signals</h2>
+<p>Random signals: generation, second-order statistics and Gaussian tail helpers.</p>
+<h3 id="signals.qfunc"><code>signals.qfunc</code><span class="sig">(x)</span></h3>
+<pre class="doc">Right-tail probability of a standard normal, Q(x) = P(Z &gt; x).</pre>
+<h3 id="signals.qinv"><code>signals.qinv</code><span class="sig">(p)</span></h3>
+<pre class="doc">Inverse of <code>qfunc</code>.</pre>
+<h3 id="signals.white"><code>signals.white</code><span class="sig">(n, var=1.0, rng=None)</span></h3>
+<pre class="doc">Real white Gaussian noise. <code>n</code> may be an int or a shape tuple.</pre>
+<h3 id="signals.cwhite"><code>signals.cwhite</code><span class="sig">(n, var=1.0, rng=None)</span></h3>
+<pre class="doc">Circular complex white Gaussian noise with total variance <code>var</code>.</pre>
+<h3 id="signals.correlated"><code>signals.correlated</code><span class="sig">(C, n=1, rng=None)</span></h3>
+<pre class="doc"><code>n</code> draws (rows) from N(0, C), built by colouring white noise with a Cholesky factor.</pre>
+<h3 id="signals.ar_process"><code>signals.ar_process</code><span class="sig">(a, n, var=1.0, burn=1000, rng=None)</span></h3>
+<pre class="doc">Autoregressive process x[n] = -a1 x[n-1] - ... - ap x[n-p] + u[n], var(u) = <code>var</code>.
+
+<code>a</code> holds [a1, ..., ap] in the sign convention of A(z) = 1 + a1 z^-1 + ...</pre>
+<h3 id="signals.ar_psd"><code>signals.ar_psd</code><span class="sig">(a, var, f)</span></h3>
+<pre class="doc">PSD of an AR process at normalised frequencies <code>f</code> (cycles/sample).</pre>
+<h3 id="signals.ar_autocorr"><code>signals.ar_autocorr</code><span class="sig">(a, var, nlags)</span></h3>
+<pre class="doc">Exact autocorrelation r[0..nlags-1] of a stable AR process (solves Yule-Walker).</pre>
+<h3 id="signals.autocorr"><code>signals.autocorr</code><span class="sig">(x, nlags, unbiased=False)</span></h3>
+<pre class="doc">Sample autocorrelation for lags 0..nlags-1. The biased form is always a valid ACF.</pre>
+<h3 id="signals.cov_toeplitz"><code>signals.cov_toeplitz</code><span class="sig">(r)</span></h3>
+<pre class="doc">Covariance matrix of a wide-sense stationary process from its autocorrelation.</pre>
+<h3 id="signals.periodogram"><code>signals.periodogram</code><span class="sig">(x, nfft=None)</span></h3>
+<pre class="doc">Return (f, I) with I(f) = |sum x[n] exp(-j 2 pi f n)|^2 / N. Real input gives f in [0, 0.5].</pre>
+<h2 id="estimation">estimation</h2>
+<p>Parameter estimation: bounds, classical estimators, EM and Bayesian estimators.</p>
+<h3 id="estimation.jacobian"><code>estimation.jacobian</code><span class="sig">(fun, theta, eps=1e-06)</span></h3>
+<pre class="doc">Central-difference Jacobian of <code>fun</code> (returns shape (len(fun), len(theta))).</pre>
+<h3 id="estimation.fim_gaussian"><code>estimation.fim_gaussian</code><span class="sig">(dmu, C, dC=None)</span></h3>
+<pre class="doc">Fisher information for x ~ N(mu(theta), C(theta)).
+
+dmu : (N, p) Jacobian of the mean; dC : optional list of p matrices dC/dtheta_i.</pre>
+<h3 id="estimation.crlb_signal"><code>estimation.crlb_signal</code><span class="sig">(signal, theta, var)</span></h3>
+<pre class="doc">CRLB matrix for x = signal(theta) + white Gaussian noise of variance <code>var</code>.</pre>
+<h3 id="estimation.crlb_sinusoid"><code>estimation.crlb_sinusoid</code><span class="sig">(A, var, N)</span></h3>
+<pre class="doc">Large-sample CRLBs for A cos(2 pi f n + phi) in WGN: variances of A, f (cycles/sample), phi.</pre>
+<h3 id="estimation.fim_cgaussian"><code>estimation.fim_cgaussian</code><span class="sig">(dmu, C, dC=None)</span></h3>
+<pre class="doc">Fisher information for circular complex data x ~ CN(mu(theta), C(theta)), theta real.</pre>
+<h3 id="estimation.crlb_ctone"><code>estimation.crlb_ctone</code><span class="sig">(A, var, N)</span></h3>
+<pre class="doc">CRLBs for the complex tone A exp(j(2 pi f n + phi)) in circular noise of variance <code>var</code>.</pre>
+<h3 id="estimation.least_squares"><code>estimation.least_squares</code><span class="sig">(x, H, W=None)</span></h3>
+<pre class="doc">(Weighted) least squares. Returns (theta_hat, minimum weighted squared error).</pre>
+<h3 id="estimation.blue"><code>estimation.blue</code><span class="sig">(x, H, C)</span></h3>
+<pre class="doc">Best linear unbiased estimator for x = H theta + w, cov(w) = C.
+
+It is also the MVU estimator (and the MLE) when w is Gaussian. Returns (theta_hat, cov).</pre>
+<h3 id="estimation.constrained_ls"><code>estimation.constrained_ls</code><span class="sig">(x, H, A, b)</span></h3>
+<pre class="doc">Least squares subject to A theta = b.</pre>
+<h3 id="estimation.RLS"><code>estimation.RLS</code><span class="sig">(theta0, P0, lam=1.0)</span></h3>
+<pre class="doc">Recursive least squares with exponential forgetting (<code>lam</code> = 1 keeps all data).
+
+.update: Absorb the scalar measurement x = h . theta + noise of variance <code>var</code>.</pre>
+<h3 id="estimation.gauss_newton"><code>estimation.gauss_newton</code><span class="sig">(x, signal, theta0, jac=None, iters=50, tol=1e-10)</span></h3>
+<pre class="doc">MLE of theta for x = signal(theta) + WGN by Gauss-Newton (here identical to Fisher scoring).</pre>
+<h3 id="estimation.mle_sinusoid"><code>estimation.mle_sinusoid</code><span class="sig">(x, pad=8)</span></h3>
+<pre class="doc">MLE of (A, f, phi) for one real sinusoid A cos(2 pi f n + phi) in WGN.
+
+A zero-padded FFT finds the right peak; a bounded search then maximises the exact
+least-squares fit energy, so the result is not limited to the FFT grid.</pre>
+<h3 id="estimation.mle_ctone"><code>estimation.mle_ctone</code><span class="sig">(x, pad=8)</span></h3>
+<pre class="doc">MLE of (A, f, phi) for one complex tone in circular white noise; f lies in [-0.5, 0.5).</pre>
+<h3 id="estimation.yule_walker"><code>estimation.yule_walker</code><span class="sig">(x, p)</span></h3>
+<pre class="doc">AR(p) parameters by matching sample autocorrelations. Returns (a[1..p], driving variance).</pre>
+<h3 id="estimation.GMM"><code>estimation.GMM</code><span class="sig">(weights: numpy.ndarray, means: numpy.ndarray, vars: numpy.ndarray, loglik: numpy.ndarray) -&gt; None</span></h3>
+<pre class="doc">GMM(weights: numpy.ndarray, means: numpy.ndarray, vars: numpy.ndarray, loglik: numpy.ndarray)</pre>
+<h3 id="estimation.em_gmm"><code>estimation.em_gmm</code><span class="sig">(x, k, iters=200, rng=None, tol=1e-09)</span></h3>
+<pre class="doc">Expectation-maximisation for a scalar Gaussian mixture with <code>k</code> components.</pre>
+<h3 id="estimation.bayes_linear"><code>estimation.bayes_linear</code><span class="sig">(x, H, mu, Cth, Cw)</span></h3>
+<pre class="doc">Posterior mean and covariance for x = H theta + w with theta ~ N(mu, Cth), w ~ N(0, Cw).
+
+The posterior is Gaussian, so its mean is the MMSE, MAP and LMMSE estimate at once.</pre>
+<h3 id="estimation.wiener_smoother"><code>estimation.wiener_smoother</code><span class="sig">(x, Cs, Cw)</span></h3>
+<pre class="doc">Noncausal Wiener estimate of a zero-mean signal s from x = s + w, using the whole record.</pre>
+<h3 id="estimation.wiener_fir"><code>estimation.wiener_fir</code><span class="sig">(rss, rww, order)</span></h3>
+<pre class="doc">Causal FIR Wiener filter h[0..order-1] estimating s[n] from x[n], x[n-1], ...
+
+<code>rss</code> and <code>rww</code> are signal and noise autocorrelations. Returns (h, mmse).</pre>
+<h2 id="detection">detection</h2>
+<p>Detection theory: test statistics, thresholds and exact performance.</p>
+<h3 id="detection.roc"><code>detection.roc</code><span class="sig">(t0, t1, n=400)</span></h3>
+<pre class="doc">Empirical ROC (pfa, pd) from statistics simulated under H0 and H1.</pre>
+<h3 id="detection.bayes_threshold"><code>detection.bayes_threshold</code><span class="sig">(p0, c00=0.0, c01=1.0, c10=1.0, c11=0.0)</span></h3>
+<pre class="doc">Likelihood-ratio threshold that minimises Bayes risk; cij = cost of deciding i when j is true.</pre>
+<h3 id="detection.matched_filter"><code>detection.matched_filter</code><span class="sig">(x, s, C=None)</span></h3>
+<pre class="doc">Statistic s^H C^-1 x (C = noise covariance; white when omitted). <code>x</code> may hold rows of data.
+
+Complex data give a complex result: take <code>.real</code> when the phase is known and
+<code>abs() ** 2</code> when it is not.</pre>
+<h3 id="detection.deflection"><code>detection.deflection</code><span class="sig">(s, var=1.0, C=None)</span></h3>
+<pre class="doc">d^2, the squared mean shift over variance: energy/noise ratio for a known signal.</pre>
+<h3 id="detection.pd_known"><code>detection.pd_known</code><span class="sig">(d2, pfa)</span></h3>
+<pre class="doc">Pd of the clairvoyant matched filter: Q(Qinv(pfa) - d).</pre>
+<h3 id="detection.pd_coherent"><code>detection.pd_coherent</code><span class="sig">(snr, pfa, n=1)</span></h3>
+<pre class="doc">Pd for <code>n</code> pulses added in phase, phase known; <code>snr</code> = pulse energy / complex noise variance.</pre>
+<h3 id="detection.pd_noncoherent"><code>detection.pd_noncoherent</code><span class="sig">(snr, pfa, n=1, swerling=0)</span></h3>
+<pre class="doc">Pd when the phase is unknown and <code>n</code> pulse magnitudes-squared are summed.
+
+swerling 0: steady target. 1: Rayleigh amplitude, fixed over the n pulses.
+2: Rayleigh amplitude, independent from pulse to pulse. <code>snr</code> is the mean per pulse.</pre>
+<h3 id="detection.energy_detector"><code>detection.energy_detector</code><span class="sig">(var, N, pfa, var_s=None)</span></h3>
+<pre class="doc">Threshold on sum x^2 for the energy detector and, given signal variance, its Pd.</pre>
+<h3 id="detection.estimator_correlator"><code>detection.estimator_correlator</code><span class="sig">(x, Cs, var)</span></h3>
+<pre class="doc">x&#x27; Cs (Cs + var I)^-1 x : correlate the data with the Wiener estimate of the signal.</pre>
+<h3 id="detection.glrt_linear"><code>detection.glrt_linear</code><span class="sig">(x, H, var=None)</span></h3>
+<pre class="doc">GLRT for theta = 0 against theta != 0 in x = H theta + WGN.
+
+Known <code>var</code>: chi-square statistic. Unknown: F statistic, which is CFAR in the noise power.
+<code>x</code> may hold one record per row. Complex data are handled (the known-variance statistic is
+then doubled so that it is chi-square with 2p degrees of freedom).</pre>
+<h3 id="detection.glrt_linear_perf"><code>detection.glrt_linear_perf</code><span class="sig">(pfa, p, lam, N=None, complex_data=False)</span></h3>
+<pre class="doc">(threshold, Pd) for <code>glrt_linear</code>. Give <code>N</code> for the unknown-variance form.
+
+lam = |H theta|^2 / var is the noncentrality parameter. A complex problem is a real one
+with twice the parameters, samples and noncentrality; <code>complex_data</code> applies that.</pre>
+<h3 id="detection.pd_unknown_phase"><code>detection.pd_unknown_phase</code><span class="sig">(enr, pfa)</span></h3>
+<pre class="doc">Pd for a sinusoid of known frequency, unknown amplitude and phase; enr = N A^2 / (2 var).</pre>
+<h3 id="detection.tone_detector"><code>detection.tone_detector</code><span class="sig">(x, var, pfa)</span></h3>
+<pre class="doc">GLRT for a real tone of unknown frequency: the periodogram peak on the FFT grid.
+
+Returns (detected, frequency, statistic, threshold). The threshold covers the number of
+bins searched, so <code>pfa</code> is the false-alarm rate of the whole search.</pre>
+<h3 id="detection.rao_test"><code>detection.rao_test</code><span class="sig">(score, fim)</span></h3>
+<pre class="doc">Rao (score) test statistic g&#x27; I^-1 g, both evaluated under H0. No MLE is needed.</pre>
+<h3 id="detection.wald_test"><code>detection.wald_test</code><span class="sig">(theta_hat, fim, theta0=0.0)</span></h3>
+<pre class="doc">Wald test statistic (theta^ - theta0)&#x27; I(theta^) (theta^ - theta0).</pre>
+<h3 id="detection.rao_linear"><code>detection.rao_linear</code><span class="sig">(x, H, score, info)</span></h3>
+<pre class="doc">Rao test for theta = 0 in x = H theta + IID noise with any smooth PDF p(w).
+
+score : the function -p&#x27;(w)/p(w), applied to each sample (w / var for Gaussian noise)
+info  : its mean square, the Fisher information for a shift in one sample
+The statistic is asymptotically chi-square with p degrees of freedom under H0.</pre>
+<h3 id="detection.cfar_scale"><code>detection.cfar_scale</code><span class="sig">(kind, n_train, pfa, k=None)</span></h3>
+<pre class="doc">Multiplier on the noise estimate giving <code>pfa</code> in exponential (square-law) noise.
+
+<code>n_train</code> counts all training cells. kind: &#x27;ca&#x27;, &#x27;go&#x27;, &#x27;so&#x27; or &#x27;os&#x27; (k-th ordered cell).</pre>
+<h3 id="detection.cfar"><code>detection.cfar</code><span class="sig">(power, n_train=32, n_guard=4, pfa=0.0001, kind=&#x27;ca&#x27;, k=None)</span></h3>
+<pre class="doc">Sliding-window CFAR on a 1-D square-law power profile.
+
+<code>n_train</code> and <code>n_guard</code> are totals, split evenly either side of the test cell.
+Returns (detections, threshold); cells without a full window get a NaN threshold.</pre>
+<h3 id="detection.pd_ca_cfar"><code>detection.pd_ca_cfar</code><span class="sig">(snr, n_train, pfa)</span></h3>
+<pre class="doc">Pd of cell-averaging CFAR against a Swerling 1 target (linear <code>snr</code>).</pre>
+<h3 id="detection.laplace_statistics"><code>detection.laplace_statistics</code><span class="sig">(x, A, scale)</span></h3>
+<pre class="doc">Three detectors for a DC level A in Laplacian noise: LRT, weak-signal (sign) and sample mean.</pre>
+<h3 id="detection.cusum"><code>detection.cusum</code><span class="sig">(x, mu0, mu1, var, thr)</span></h3>
+<pre class="doc">Page&#x27;s test for a known mean change. Returns (alarm index or None, statistic, onset estimate).</pre>
+<h3 id="detection.jump_glrt"><code>detection.jump_glrt</code><span class="sig">(x, var, guard=1)</span></h3>
+<pre class="doc">GLRT for one jump between two unknown DC levels at an unknown time.
+
+Returns (time index of the first sample after the jump, statistic for every candidate time).</pre>
+<h2 id="kalman">kalman</h2>
+<p>Linear state estimation: the Kalman filter and its relatives.</p>
+<h3 id="kalman.Track"><code>kalman.Track</code><span class="sig">(x: numpy.ndarray, P: numpy.ndarray, x_pred: numpy.ndarray = None, P_pred: numpy.ndarray = None, innov: numpy.ndarray = None, S: numpy.ndarray = None, K: numpy.ndarray = None, loglik: float = 0.0, extra: dict = &lt;factory&gt;) -&gt; None</span></h3>
+<pre class="doc">Filter output. Arrays are indexed by time first.
+
+.nis: Normalised innovation squared for each step; chi-square(m) if the filter is consistent.</pre>
+<h3 id="kalman.simulate"><code>kalman.simulate</code><span class="sig">(F, H, Q, R, x0, T, B=None, u=None, rng=None)</span></h3>
+<pre class="doc">Draw a state trajectory and its measurements. <code>x0</code> is the exact initial state.</pre>
+<h3 id="kalman.kf"><code>kalman.kf</code><span class="sig">(y, F, H, Q, R, x0, P0, B=None, u=None, fading=1.0)</span></h3>
+<pre class="doc">Kalman filter with a Joseph-form update.
+
+<code>fading</code> &gt; 1 inflates the predicted covariance (alpha^2 F P F&#x27; + Q) so that old data are
+forgotten, trading noise for tolerance of model error.</pre>
+<h3 id="kalman.rts"><code>kalman.rts</code><span class="sig">(track, F)</span></h3>
+<pre class="doc">Rauch-Tung-Striebel fixed-interval smoother run backwards over a <code>kf</code> result.</pre>
+<h3 id="kalman.fixed_lag"><code>kalman.fixed_lag</code><span class="sig">(track, F, lag)</span></h3>
+<pre class="doc">Fixed-lag smoother over a <code>kf</code> result.
+
+Entry k is the estimate of x[k] from the data up to step k + lag, which is what a system
+that can tolerate <code>lag</code> steps of delay would report. The final <code>lag</code> entries use
+whatever data remain. <code>lag</code> = 0 returns the filter; a lag beyond the record returns <code>rts</code>.</pre>
+<h3 id="kalman.steady_state"><code>kalman.steady_state</code><span class="sig">(F, H, Q, R)</span></h3>
+<pre class="doc">Steady-state (filter gain K, predicted covariance) from the discrete Riccati equation.</pre>
+<h3 id="kalman.bucy_steady"><code>kalman.bucy_steady</code><span class="sig">(A, C, Qc, Rc)</span></h3>
+<pre class="doc">Steady-state Kalman-Bucy filter for dx/dt = A x + w, y = C x + v. Returns (gain, covariance).
+
+Qc and Rc are noise intensities (power spectral densities), not sample variances.</pre>
+<h3 id="kalman.riccati"><code>kalman.riccati</code><span class="sig">(A, C, Qc, Rc, P0, t)</span></h3>
+<pre class="doc">Integrate the filter Riccati equation dP/dt = AP + PA&#x27; + Qc - P C&#x27; Rc^-1 C P.
+
+<code>t</code> is an increasing array of times with P(t[0]) = P0. Returns P at each time.</pre>
+<h3 id="kalman.kf_sequential"><code>kalman.kf_sequential</code><span class="sig">(y, F, H, Q, R, x0, P0)</span></h3>
+<pre class="doc">Process each measurement component as a scalar: no matrix inversion in the loop.</pre>
+<h3 id="kalman.information_filter"><code>kalman.information_filter</code><span class="sig">(y, F, H, Q, R, x0=None, P0=None)</span></h3>
+<pre class="doc">Carry the inverse covariance. Omit <code>x0, P0</code> to start from no prior knowledge at all.
+
+Needs invertible F and Q. Estimates are NaN until the state becomes observable.</pre>
+<h3 id="kalman.kf_sqrt"><code>kalman.kf_sqrt</code><span class="sig">(y, F, H, Q, R, x0, P0, dtype=&lt;class &#x27;float&#x27;&gt;)</span></h3>
+<pre class="doc">Square-root filter: propagates S with P = S S&#x27; through QR, so P can never go indefinite.</pre>
+<h3 id="kalman.udu"><code>kalman.udu</code><span class="sig">(P)</span></h3>
+<pre class="doc">Factor P = U diag(d) U&#x27; with U unit upper triangular.</pre>
+<h3 id="kalman.kf_ud"><code>kalman.kf_ud</code><span class="sig">(y, F, H, Q, R, x0, P0)</span></h3>
+<pre class="doc">U-D filter: Bierman measurement update and Thornton time update, free of square roots.</pre>
+<h3 id="kalman.nees"><code>kalman.nees</code><span class="sig">(x_true, track)</span></h3>
+<pre class="doc">Normalised estimation error squared for each step; chi-square(n) if consistent.</pre>
+<h3 id="kalman.chi2_band"><code>kalman.chi2_band</code><span class="sig">(dof, runs=1, prob=0.95)</span></h3>
+<pre class="doc">Acceptance band for the average of <code>runs</code> independent chi-square(dof) variables.</pre>
+<h3 id="kalman.em_noise"><code>kalman.em_noise</code><span class="sig">(y, F, H, x0, P0, Q0, R0, iters=50)</span></h3>
+<pre class="doc">Learn Q and R from data by EM (smoother as E step). Returns (Q, R, log-likelihood history).</pre>
+<h3 id="kalman.imm"><code>kalman.imm</code><span class="sig">(y, models, trans, x0, P0, mu0=None)</span></h3>
+<pre class="doc">Interacting multiple-model filter over <code>models</code> = [(F, H, Q, R), ...].
+
+<code>trans[i, j]</code> is the probability of switching from model i to model j each step.
+Model probabilities are returned in <code>extra[&#x27;mu&#x27;]</code>.</pre>
+<h2 id="robust">robust</h2>
+<p>Filters that tolerate wrong models or unknown noise statistics.</p>
+<h3 id="robust.hinf"><code>robust.hinf</code><span class="sig">(y, F, H, Q, R, x0, P0, theta, L=None, S=None)</span></h3>
+<pre class="doc">Discrete-time H-infinity filter (game-theory form).
+
+Bounds the worst-case ratio of weighted estimation error energy to disturbance energy
+below 1/theta. Q, R, P0 are design weights, not covariances. theta = 0 gives the Kalman filter.
+Raises ValueError when <code>theta</code> is too large for a solution to exist.</pre>
+<h3 id="robust.ufir_batch"><code>robust.ufir_batch</code><span class="sig">(y, F, H, N)</span></h3>
+<pre class="doc">Unbiased FIR filter, batch form: plain least squares over the last N measurements.
+
+Uses no noise statistics and no initial state. While fewer than N samples exist the window
+grows; estimates are NaN until the state is observable. Needs an invertible F.</pre>
+<h3 id="robust.ufir"><code>robust.ufir</code><span class="sig">(y, F, H, N)</span></h3>
+<pre class="doc">Unbiased FIR filter, iterative form (predict/correct recursions like a Kalman filter).
+
+The matrix G is the generalised noise power gain; it plays the role of P but involves no
+noise statistics. Agrees with <code>ufir_batch</code> on full windows of N points.</pre>
+<h3 id="robust.ml_fir"><code>robust.ml_fir</code><span class="sig">(y, F, H, Q, R, N)</span></h3>
+<pre class="doc">Maximum-likelihood FIR filter: weighted least squares over the window using Q and R.
+
+Equals a Kalman filter restarted with no prior at the beginning of every window.</pre>
+<h3 id="robust.svsf"><code>robust.svsf</code><span class="sig">(y, f, C, x0, gamma=0.1, psi=None)</span></h3>
+<pre class="doc">Smooth variable structure filter: a sliding-mode style corrector.
+
+f     : function propagating the state one step (may be nonlinear or imprecise)
+C     : measurement matrix (all states should be measured, directly or via a pseudo-inverse)
+gamma : convergence rate in [0, 1)
+psi   : smoothing boundary width per measurement; None keeps the raw (chattering) switch</pre>
+<h2 id="nonlinear">nonlinear</h2>
+<p>Nonlinear filtering for x[k] = f(x[k-1]) + w,  y[k] = h(x[k]) + v.</p>
+<h3 id="nonlinear.wrap"><code>nonlinear.wrap</code><span class="sig">(a)</span></h3>
+<pre class="doc">Wrap an angle to [-pi, pi).</pre>
+<h3 id="nonlinear.ekf"><code>nonlinear.ekf</code><span class="sig">(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=&lt;function _sub at 0x7f63e2c98400&gt;, timed=False)</span></h3>
+<pre class="doc">Extended Kalman filter. <code>iters</code> &gt; 1 relinearises the update (iterated EKF).
+
+Jacobian functions F(x), H(x) are optional; central differences are used otherwise.</pre>
+<h3 id="nonlinear.sigma_points"><code>nonlinear.sigma_points</code><span class="sig">(x, P, kappa)</span></h3>
+<pre class="doc">2n+1 symmetric sigma points and weights. kappa = 0 reduces to the cubature rule.</pre>
+<h3 id="nonlinear.unscented_transform"><code>nonlinear.unscented_transform</code><span class="sig">(fun, x, P, kappa=None)</span></h3>
+<pre class="doc">Mean and covariance of fun(X) for X ~ N(x, P), by sigma points.</pre>
+<h3 id="nonlinear.ukf"><code>nonlinear.ukf</code><span class="sig">(y, f, h, Q, R, x0, P0, kappa=None, residual=&lt;function _sub at 0x7f63e2c98400&gt;, timed=False)</span></h3>
+<pre class="doc">Unscented Kalman filter with additive noise; default kappa = max(0, 3 - n).</pre>
+<h3 id="nonlinear.ckf"><code>nonlinear.ckf</code><span class="sig">(y, f, h, Q, R, x0, P0, **kw)</span></h3>
+<pre class="doc">Cubature Kalman filter: the third-degree spherical-radial rule (all weights positive).</pre>
+<h3 id="nonlinear.systematic_resample"><code>nonlinear.systematic_resample</code><span class="sig">(w, rng)</span></h3>
+<pre class="doc">Indices of a low-variance resample with probabilities <code>w</code>.</pre>
+<h3 id="nonlinear.particle_filter"><code>nonlinear.particle_filter</code><span class="sig">(y, f, h, Q, R, x0, P0, M=1000, ess=0.5, roughen=0.0, residual=&lt;function _sub at 0x7f63e2c98400&gt;, timed=False, sampler=None, loglik=None, rng=None, keep=False)</span></h3>
+<pre class="doc">Bootstrap particle filter: propagate through the model, weight by likelihood, resample.
+
+ess      resample when the effective sample size falls below this fraction of M
+roughen  jitter after resampling, as a fraction of sample spread, against impoverishment
+sampler  sampler(M, rng) -&gt; (M, n) initial cloud (default N(x0, P0))
+loglik   loglik(y, X) -&gt; (M,), for non-Gaussian measurement noise
+keep     store every cloud and its weights in <code>extra</code></pre>
+<h3 id="nonlinear.point_mass_filter"><code>nonlinear.point_mass_filter</code><span class="sig">(y, f, h, q, r, grid, prior, timed=False)</span></h3>
+<pre class="doc">Bayes recursion on a grid for scalar states: slow, simple and essentially exact.
+
+Use it as the reference that the approximate filters are judged against.
+Returns (posterior densities with shape (T, len(grid)), posterior means).</pre>
+<h3 id="nonlinear.pcrlb"><code>nonlinear.pcrlb</code><span class="sig">(f, h, Q, R, sampler, P0, T, runs=200, rng=None)</span></h3>
+<pre class="doc">Posterior Cramer-Rao bound (T, n, n) by averaging Jacobians over simulated trajectories.
+
+<code>sampler(M, rng)</code> draws initial states consistent with covariance <code>P0</code>.
+No filter can achieve a lower mean-square error matrix on this model.</pre>
+<h2 id="arrays">arrays</h2>
+<p>Sensor arrays: beamforming, direction finding and adaptive detection on a uniform line array.</p>
+<h3 id="arrays.steering"><code>arrays.steering</code><span class="sig">(theta, m, d=0.5)</span></h3>
+<pre class="doc">Steering vector(s) a(theta) with elements exp(j 2 pi d k sin(theta)), k = 0..m-1.</pre>
+<h3 id="arrays.covariance"><code>arrays.covariance</code><span class="sig">(thetas, powers, m, var=1.0, d=0.5, coherent=False)</span></h3>
+<pre class="doc">Exact array covariance for plane waves in white noise.
+
+<code>coherent</code> makes every source a scaled copy of one waveform (multipath), so the signal
+part has rank one however many arrivals there are.</pre>
+<h3 id="arrays.snapshots"><code>arrays.snapshots</code><span class="sig">(thetas, powers, m, n, var=1.0, d=0.5, coherent=False, rng=None)</span></h3>
+<pre class="doc">Simulate <code>n</code> snapshots of plane waves from <code>thetas</code> with the given powers.</pre>
+<h3 id="arrays.scm"><code>arrays.scm</code><span class="sig">(X)</span></h3>
+<pre class="doc">Sample covariance matrix, the average of x x^H over snapshots.</pre>
+<h3 id="arrays.bartlett"><code>arrays.bartlett</code><span class="sig">(R, grid, d=0.5)</span></h3>
+<pre class="doc">Conventional beamformer power at each angle in <code>grid</code>. Resolution is one beamwidth.</pre>
+<h3 id="arrays.capon"><code>arrays.capon</code><span class="sig">(R, grid, d=0.5, loading=0.0)</span></h3>
+<pre class="doc">Minimum-variance (Capon) spectrum 1 / (a^H R^-1 a).</pre>
+<h3 id="arrays.music"><code>arrays.music</code><span class="sig">(R, k, grid, d=0.5)</span></h3>
+<pre class="doc">MUSIC pseudo-spectrum for <code>k</code> sources. Peaks mark directions; heights are not powers.</pre>
+<h3 id="arrays.root_music"><code>arrays.root_music</code><span class="sig">(R, k, d=0.5)</span></h3>
+<pre class="doc">Directions of <code>k</code> sources from the roots of the MUSIC polynomial (no grid needed).</pre>
+<h3 id="arrays.esprit"><code>arrays.esprit</code><span class="sig">(R, k, d=0.5)</span></h3>
+<pre class="doc">Directions of <code>k</code> sources from the shift between two overlapping subarrays.</pre>
+<h3 id="arrays.n_sources"><code>arrays.n_sources</code><span class="sig">(R, n, criterion=&#x27;mdl&#x27;)</span></h3>
+<pre class="doc">Estimate the number of sources from the eigenvalues of a covariance of <code>n</code> snapshots.</pre>
+<h3 id="arrays.spatial_smooth"><code>arrays.spatial_smooth</code><span class="sig">(R, sub, forward_backward=True)</span></h3>
+<pre class="doc">Average the covariance over overlapping subarrays of <code>sub</code> elements.
+
+This restores the rank that coherent arrivals destroy, at the price of a shorter array.</pre>
+<h3 id="arrays.crlb_doa"><code>arrays.crlb_doa</code><span class="sig">(theta, snr, m, n, d=0.5, stochastic=True)</span></h3>
+<pre class="doc">CRLB (rad^2) on the direction of a single source; <code>snr</code> is per element, linear.
+
+<code>stochastic</code> treats the waveform as random noise, which adds the factor 1 + 1/(m snr).</pre>
+<h3 id="arrays.mvdr_weights"><code>arrays.mvdr_weights</code><span class="sig">(R, theta, d=0.5, loading=0.0)</span></h3>
+<pre class="doc">Weights that pass direction <code>theta</code> with unit gain and minimise everything else.
+
+Form the beam with <code>X @ w.conj()</code>. <code>loading</code> adds a multiple of the identity to R,
+the standard protection against too few snapshots and pointing errors.</pre>
+<h3 id="arrays.pattern"><code>arrays.pattern</code><span class="sig">(w, grid, d=0.5)</span></h3>
+<pre class="doc">Power response |w^H a(theta)|^2 of a weight vector over <code>grid</code>.</pre>
+<h3 id="arrays.sinr"><code>arrays.sinr</code><span class="sig">(w, theta, power, Rn, d=0.5)</span></h3>
+<pre class="doc">Output signal to interference-plus-noise ratio for a source at <code>theta</code>; Rn excludes it.</pre>
+<h3 id="arrays.amf"><code>arrays.amf</code><span class="sig">(x, s, R)</span></h3>
+<pre class="doc">Adaptive matched filter |s^H R^-1 x|^2 / (s^H R^-1 s), with R estimated from training data.</pre>
+<h3 id="arrays.kelly"><code>arrays.kelly</code><span class="sig">(x, s, R, K)</span></h3>
+<pre class="doc">Kelly&#x27;s GLRT for a signal along <code>s</code>; R is the sample covariance of <code>K</code> training snapshots.</pre>
+<h3 id="arrays.adaptive_threshold"><code>arrays.adaptive_threshold</code><span class="sig">(kind, m, K, pfa)</span></h3>
+<pre class="doc">Threshold for <code>amf</code> or <code>kelly</code> with <code>m</code> elements and <code>K</code> training snapshots.
+
+Neither threshold depends on the true covariance: both detectors are CFAR.</pre>
+<h2 id="control">control</h2>
+<p>State feedback, observers and LQG: what the state estimate is used for.</p>
+<h3 id="control.c2d"><code>control.c2d</code><span class="sig">(A, B, dt)</span></h3>
+<pre class="doc">Zero-order-hold discretisation of dx/dt = A x + B u.</pre>
+<h3 id="control.discretize_noise"><code>control.discretize_noise</code><span class="sig">(A, Qc, dt)</span></h3>
+<pre class="doc">Van Loan&#x27;s method: (F, Qd) for dx/dt = A x + w with noise intensity Qc.</pre>
+<h3 id="control.controllability"><code>control.controllability</code><span class="sig">(F, G)</span></h3>
+<pre class="doc"></pre>
+<h3 id="control.observability"><code>control.observability</code><span class="sig">(F, H)</span></h3>
+<pre class="doc"></pre>
+<h3 id="control.dlqr"><code>control.dlqr</code><span class="sig">(F, G, Q, R, alpha=1.0)</span></h3>
+<pre class="doc">Discrete LQR gain for u = -K x. <code>alpha</code> &gt; 1 forces all closed-loop poles inside 1/alpha.</pre>
+<h3 id="control.place_observer"><code>control.place_observer</code><span class="sig">(F, H, poles)</span></h3>
+<pre class="doc">Predictor-observer gain L so that F - L H has the given poles (pole placement by duality).</pre>
+<h3 id="control.augment_disturbance"><code>control.augment_disturbance</code><span class="sig">(F, G, H)</span></h3>
+<pre class="doc">Append a constant input disturbance d (u + d enters the plant) as an extra state.</pre>
+<h3 id="control.simulate_loop"><code>control.simulate_loop</code><span class="sig">(F, G, H, K, L, ref, T, dist=None, u_max=inf, Q=None, R=None, use_disturbance=False, rng=None)</span></h3>
+<pre class="doc">Single-input output-feedback loop: observer x^ + L(y - H x^), control u = -K(x^ - x_ref) + u_ref.
+
+With <code>use_disturbance</code> the observer must be designed (gain L) on the model from
+<code>augment_disturbance</code>; its disturbance estimate is then subtracted from the input,
+which removes steady-state error. The observer is fed the *saturated* input, which is what
+prevents windup. Returns dict(x, y, u, d_hat, xhat).</pre>
+<h2 id="models">models</h2>
+<p>Ready-made models used by the tutorials, examples and tests.</p>
+<h3 id="models.constant_velocity"><code>models.constant_velocity</code><span class="sig">(dt=1.0, q=1.0, dims=1)</span></h3>
+<pre class="doc">(F, Q) for position/velocity motion driven by white acceleration of intensity <code>q</code>.
+
+The state is ordered [p1, v1, p2, v2, ...].</pre>
+<h3 id="models.coordinated_turn"><code>models.coordinated_turn</code><span class="sig">(omega, dt=1.0)</span></h3>
+<pre class="doc">F for a constant-rate turn (rad/s) on the state [px, vx, py, vy].</pre>
+<h3 id="models.range_bearing"><code>models.range_bearing</code><span class="sig">(sensor=(0.0, 0.0))</span></h3>
+<pre class="doc">(h, residual) measuring range and bearing of a [px, vx, py, vy] state.</pre>
+<h3 id="models.growth_model"><code>models.growth_model</code><span class="sig">()</span></h3>
+<pre class="doc">(f, h) of the univariate nonstationary growth model, a standard bimodal benchmark.
+
+Use Q = 10, R = 1 and <code>timed=True</code>. Squaring in h hides the sign of the state.</pre>
+<h3 id="models.pendulum"><code>models.pendulum</code><span class="sig">(dt=0.01, g=9.81, length=1.0, damping=0.1)</span></h3>
+<pre class="doc">f for a damped pendulum [angle, rate], stepped with semi-implicit Euler.</pre>
+<h2 id="plotstyle">plotstyle</h2>
+<p>One plotting style, so that a colour means the same thing in every tutorial and demo.</p>
+<h3 id="plotstyle.use"><code>plotstyle.use</code><span class="sig">()</span></h3>
+<pre class="doc">Apply the style and return <code>matplotlib.pyplot</code>.</pre>
+</main>
+</body>
+</html>

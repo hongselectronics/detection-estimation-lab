@@ -1,4 +1,4 @@
-/* The eight demos. All arithmetic comes from core.js; this file only wires it to the page. */
+/* The nine demos. All arithmetic comes from core.js; this file only wires it to the page. */
 (function () {
   "use strict";
   const C = window.Core, $ = id => document.getElementById(id), css = window.cssVar;
@@ -133,6 +133,34 @@
     click("bo-new", () => { rec = null; draw(); });
     $("bo-b").addEventListener("click", e => { $("bo-s").value = Math.round(B.at(e).x); $("bo-s").dispatchEvent(new Event("input")); });
     whenVisible("bound", on => { visible = on; if (on) { if (!mc) restart(); else if (!busy && mc.k < TR) { busy = true; requestAnimationFrame(step); } } }); draw();
+  })();
+
+  /* ------------------------------------------------ array */
+  (function () {
+    const grid = lin(-60, 60, 481), rad = Math.PI / 180, R2 = Math.SQRT1_2; let sd = 31;
+    const P = new Plot($("ar-a"), { h: 330, x: [-60, 60], y: [-40, 3], xl: "direction (degrees)", yl: "dB below peak", pad: [10, 12, 40, 50], hover: true });
+    const m = slider("ar-m", draw), sep = slider("ar-s", draw, v => v + "°"), snr = slider("ar-p", draw, v => v + " dB"), n = slider("ar-n", draw);
+    function verdict(y, deg) { // did the two strongest peaks land on the two true directions?
+      const tol = Math.max(1.5, (deg[1] - deg[0]) / 4), pk = [];
+      for (let i = 1; i < y.length - 1; i++) if (y[i] > y[i - 1] && y[i] >= y[i + 1]) pk.push(i);
+      pk.sort((a, b) => y[b] - y[a]); const top = pk.slice(0, 2).map(i => grid[i]).sort((a, b) => a - b);
+      if (top.length === 2 && Math.abs(top[0] - deg[0]) <= tol && Math.abs(top[1] - deg[1]) <= tol) return "both found";
+      return pk.filter(i => grid[i] > deg[0] - tol && grid[i] < deg[1] + tol).length === 1 ? "one merged peak" : "wrong directions";
+    }
+    function draw() {
+      const M = m(), g = Math.pow(10, snr() / 20), deg = [10 - sep() / 2, 10 + sep() / 2], A = deg.map(t => C.steer(t * rad, M)), coh = $("ar-c").value === "1", r = C.rng(sd), X = [];
+      for (let t = 0; t < n(); t++) {
+        const x = new Float64Array(2 * M), s = [[r.n() * R2, r.n() * R2], [r.n() * R2, r.n() * R2]];
+        if (coh) s[1] = [s[0][0] * Math.cos(1) - s[0][1] * Math.sin(1), s[0][0] * Math.sin(1) + s[0][1] * Math.cos(1)]; // a delayed copy
+        for (let k = 0; k < 2; k++) for (let i = 0; i < M; i++) { x[i] += g * (s[k][0] * A[k][i] - s[k][1] * A[k][M + i]); x[M + i] += g * (s[k][0] * A[k][M + i] + s[k][1] * A[k][i]); }
+        for (let i = 0; i < 2 * M; i++) x[i] += r.n() * R2; X.push(x);
+      }
+      const S = C.spatialSpectra(C.arrayCov(X, M), M, 2, grid.map(v => v * rad)), dB = y => { const top = Math.max(...y); return y.map(v => 10 * Math.log10(v / top)); };
+      const B = dB(S.bartlett), Cp = dB(S.capon), Mu = dB(S.music);
+      P.draw(p => { deg.forEach(t => p.vline(t, "ink", { dash: [5, 4] })); p.line(grid, B, "orange", { w: 2.2, name: "beamformer" }); p.line(grid, Cp, "aqua", { w: 2.2, name: "Capon" }); p.line(grid, Mu, "blue", { w: 2.4, name: "MUSIC" }); });
+      $("ar-bw").textContent = (101.5 / M).toFixed(1) + "°"; $("ar-1").textContent = verdict(B, deg); $("ar-2").textContent = verdict(Cp, deg); $("ar-3").textContent = verdict(Mu, deg);
+    }
+    $("ar-c").addEventListener("change", draw); click("ar-new", () => { sd = (sd * 48271 + 7) % 2147483647; draw(); }); draw();
   })();
 
   /* ------------------------------------------------ bayes */

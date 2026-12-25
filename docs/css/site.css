@@ -69,3 +69,11 @@ figure{margin:0 0 18px;background:#fff;border:1px solid var(--rule);padding:10px
 .plots.split{grid-template-columns:1fr}.plots.split>div+div{border-left:0;border-top:1px solid var(--rule)}
 .plots>div{padding:12px 8px 6px}.try{grid-template-columns:1fr}.ctl{flex-basis:42%}
 .lessons td{display:block;border:0;padding:0;width:auto!important}.lessons tr{display:block;border-top:1px solid var(--rule);padding:10px 0}.lessons tr:last-child td{border:0}}
+/* links row and API reference */
+.links{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:.92rem;margin:18px 0 0;max-width:none}
+.tutorial .links+h1{margin-top:10px}
+.api h2{margin-top:52px;padding-top:14px;border-top:1px solid var(--rule)}
+.api h3{font-size:1rem;font-weight:400;margin:26px 0 6px;overflow-wrap:anywhere}
+.api h3 code{font-weight:700;background:none;padding:0}
+.api .sig{font:.84rem ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--soft)}
+pre.doc{white-space:pre-wrap;background:transparent;border:0;border-left:3px solid var(--rule);padding:2px 0 2px 14px;font:inherit;font-size:.95rem;max-width:74ch}

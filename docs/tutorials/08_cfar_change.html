@@ -9,14 +9,15 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/08_cfar_change.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/08_cfar_change.py">Source on GitHub</a></p>
 <h1>8. Unknown noise: CFAR, heavy tails and change detection</h1>
-<p>A threshold computed for the wrong noise power is useless: when the noise is 3 dB stronger than assumed, a 0 false-alarm design fails by
+<p>A threshold computed for the wrong noise power is useless: when the noise is 3 dB stronger than assumed, a $10^{-6}$ false-alarm design fails by
 orders of magnitude. Detectors that estimate the noise as they go keep a <strong>constant false alarm rate</strong>.</p>
 <p><strong>Read alongside:</strong> Kay II, Ch. 9, 10, 12</p>
 <pre class='code'><code>import numpy as np
-from delab import detection as det, signals as sig
+from delab import detection as det
 from delab import plotstyle as ps
 
 plt = ps.use()
@@ -24,9 +25,9 @@ rng = np.random.default_rng(8)
 print(<span class="s">f&quot;design Pfa 1e-06 with fixed threshold; noise 3 dB up -&gt; {1e-6 ** (1/2):.1e}&quot;</span>)</code></pre>
 <pre class='out'>design Pfa 1e-06 with fixed threshold; noise 3 dB up -&gt; 1.0e-03</pre>
 <h2>Cell-averaging CFAR</h2>
-<p>Estimate the noise around each cell from 0 neighbours, skipping guard cells the target may have leaked into. For square-law
+<p>Estimate the noise around each cell from $N$ neighbours, skipping guard cells the target may have leaked into. For square-law
 detected Gaussian noise the multiplier follows exactly:</p>
-<p>1</p>
+<p>$$\alpha = N\left(P_{FA}^{-1/N}-1\right)$$</p>
 <pre class='code'><code>cells = 400
 noise = np.where(np.arange(cells) &lt; 220, 1.0, 20.0)          <span class="c"># clutter edge, 13 dB</span>
 p = noise * rng.exponential(size=cells)

@@ -7,7 +7,8 @@ step is a measurement update. A row of NaN in ``y`` means "no measurement".
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.linalg import solve_discrete_are, solve_triangular
+from scipy.integrate import solve_ivp
+from scipy.linalg import solve_continuous_are, solve_discrete_are, solve_triangular
 from scipy.stats import chi2
 
 
@@ -102,11 +103,60 @@ def rts(track, F):
     return Track(x, P, extra=dict(J=J))
 
 
+def fixed_lag(track, F, lag):
+    """Fixed-lag smoother over a :func:`kf` result.
+
+    Entry k is the estimate of x[k] from the data up to step k + lag, which is what a system
+    that can tolerate ``lag`` steps of delay would report. The final ``lag`` entries use
+    whatever data remain. ``lag`` = 0 returns the filter; a lag beyond the record returns :func:`rts`.
+    """
+    F = np.atleast_2d(np.asarray(F, float))
+    T = len(track.x)
+    J = [np.linalg.solve(track.P_pred[k + 1], F @ track.P[k]).T for k in range(T - 1)]
+    x, P = track.x.copy(), track.P.copy()
+    for k in range(T):                       # k is the time being estimated
+        end = min(k + lag, T - 1)            # the last measurement it may use
+        xs, Ps = track.x[end], track.P[end]
+        for j in range(end - 1, k - 1, -1):
+            xs = track.x[j] + J[j] @ (xs - track.x_pred[j + 1])
+            Ps = track.P[j] + J[j] @ (Ps - track.P_pred[j + 1]) @ J[j].T
+        x[k], P[k] = xs, Ps
+    return Track(x, P)
+
+
 def steady_state(F, H, Q, R):
     """Steady-state (filter gain K, predicted covariance) from the discrete Riccati equation."""
     F, H, Q, R = (np.atleast_2d(np.asarray(m, float)) for m in (F, H, Q, R))
     P = solve_discrete_are(F.T, H.T, Q, R)
     return np.linalg.solve(H @ P @ H.T + R, H @ P).T, P
+
+
+# ---------------------------------------------------------------- continuous time
+def bucy_steady(A, C, Qc, Rc):
+    """Steady-state Kalman-Bucy filter for dx/dt = A x + w, y = C x + v. Returns (gain, covariance).
+
+    Qc and Rc are noise intensities (power spectral densities), not sample variances.
+    """
+    A, C, Qc, Rc = (np.atleast_2d(np.asarray(m, float)) for m in (A, C, Qc, Rc))
+    P = solve_continuous_are(A.T, C.T, Qc, Rc)
+    return P @ C.T @ np.linalg.inv(Rc), P
+
+
+def riccati(A, C, Qc, Rc, P0, t):
+    """Integrate the filter Riccati equation dP/dt = AP + PA' + Qc - P C' Rc^-1 C P.
+
+    ``t`` is an increasing array of times with P(t[0]) = P0. Returns P at each time.
+    """
+    A, C, Qc, Rc, P0 = (np.atleast_2d(np.asarray(m, float)) for m in (A, C, Qc, Rc, P0))
+    n = len(A)
+    G = C.T @ np.linalg.inv(Rc) @ C
+
+    def rhs(_, p):
+        P = p.reshape(n, n)
+        return (A @ P + P @ A.T + Qc - P @ G @ P).ravel()
+
+    sol = solve_ivp(rhs, (t[0], t[-1]), P0.ravel(), t_eval=t, rtol=1e-9, atol=1e-12, method="LSODA")
+    return sol.y.T.reshape(-1, n, n)
 
 
 # ---------------------------------------------------------------- equivalent forms, better numerics

@@ -16,6 +16,11 @@ import nbformat
 from nbclient import NotebookClient
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = "hongselectronics/detection-estimation-lab"
+SETUP = """# Installs the toolbox where it is missing, for example on Colab. Does nothing otherwise.
+import importlib.util, subprocess, sys
+if importlib.util.find_spec("delab") is None:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "git+https://github.com/%s"])""" % REPO
 OUT_NB, OUT_WEB = ROOT / "notebooks", ROOT / "docs" / "tutorials"
 os.environ["PYTHONPATH"] = str(ROOT) + os.pathsep + os.environ.get("PYTHONPATH", "")
 
@@ -30,8 +35,9 @@ PAGE = """<!DOCTYPE html>
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="{colab}">Run in Colab</a><a href="{source}">Source on GitHub</a></p>
 {body}
 <nav class="pager">{prev}{next}</nav>
 </main>
@@ -77,7 +83,6 @@ def main(only):
         for n, c in enumerate(nb.cells):
             c["id"] = f"cell-{n}"
             c.metadata.pop("execution", None)
-        nbformat.write(nb, OUT_NB / f"{f.stem}.ipynb")
         body = []
         for c in nb.cells:
             if c.cell_type == "markdown":
@@ -95,7 +100,13 @@ def main(only):
                 elif o.output_type == "error":
                     raise RuntimeError(f"{f.name}: {o.evalue}")
         link = lambda g, label: f'<a href="{g.stem}.html"><span>{label}</span>{html.escape(titles[g.stem])}</a>' if g else "<i></i>"
+        setup = nbformat.v4.new_code_cell(SETUP)
+        setup["id"] = "setup"
+        nb.cells.insert(1, setup)
+        nbformat.write(nb, OUT_NB / f"{f.stem}.ipynb")
         page = PAGE.format(title=html.escape(titles[f.stem]), body="\n".join(body),
+                           colab=f"https://colab.research.google.com/github/{REPO}/blob/main/notebooks/{f.stem}.ipynb",
+                           source=f"https://github.com/{REPO}/blob/main/tutorials/{f.name}",
                            prev=link(files[i - 1] if i else None, "Previous"),
                            next=link(files[i + 1] if i + 1 < len(files) else None, "Next"))
         (OUT_WEB / f"{f.stem}.html").write_text(page, encoding="utf-8")

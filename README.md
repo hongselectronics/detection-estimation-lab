@@ -3,7 +3,9 @@
 Tutorials, a Python toolbox and interactive demos for stochastic signal processing: detection theory,
 estimation theory, and Kalman, robust and nonlinear filtering.
 
-**[Open the interactive demos](https://hongselectronics.github.io/detection-estimation-lab/)**
+[![tests](https://github.com/hongselectronics/detection-estimation-lab/actions/workflows/tests.yml/badge.svg)](https://github.com/hongselectronics/detection-estimation-lab/actions/workflows/tests.yml)
+
+**[Open the interactive demos](https://hongselectronics.github.io/detection-estimation-lab/)** · [API reference](https://hongselectronics.github.io/detection-estimation-lab/api.html)
 
 [![Two overlapping distributions with a threshold between them, and the ROC curve](docs/img/preview.png)](https://hongselectronics.github.io/detection-estimation-lab/)
 
@@ -27,7 +29,8 @@ print(track.x[-1], track.nis.mean())
 ```
 
 **In Spyder:** open any file in `tutorials/` and press Shift+Enter to run it one cell at a time. VS Code reads the same
-cells. The executed versions are in `notebooks/`.
+cells. The executed versions are in `notebooks/`, and every tutorial page on the site has a link that opens its notebook in Colab,
+where the toolbox installs itself.
 
 ## Tutorials
 
@@ -39,25 +42,27 @@ cells. The executed versions are in `notebooks/`.
 | 4 | Maximum likelihood | local maxima, moments, EM |
 | 5 | Bayesian estimation | priors, MMSE and MAP, Wiener filters |
 | 6 | Neyman-Pearson | matched filter, coloured noise, Bayes risk |
-| 7 | Unknown signals | energy detector, estimator-correlator, GLRT |
+| 7 | Unknown signals | energy detector, estimator-correlator, GLRT, Rao and Wald tests |
 | 8 | Unknown noise | CFAR, heavy tails, change detection |
-| 9 | Kalman filter | tuning, consistency, smoothing, learning Q and R |
+| 9 | Kalman filter | tuning, consistency, smoothing, learning Q and R, continuous time |
 | 10 | Numerics | square root, U-D, information and fading-memory forms |
 | 11 | Wrong models | H∞, unbiased FIR, SVSF, IMM |
 | 12 | Nonlinear filters | EKF, UKF, CKF, particles, posterior CRLB |
 | 13 | Feedback | observers, LQR, LQG, disturbance rejection |
+| 14 | Complex data and arrays | IQ tones, unknown phase, beamforming, MUSIC, adaptive detection |
 
 ## Examples
 
 - `examples/radar_chain.py`: pulse compression, CFAR and tracking of one target through a clutter step
 - `examples/iq_tones.py`: find narrowband signals in an IQ recording (`.cf32`, `.cs16`, `.npy`) at a false-alarm rate you choose
+- `examples/doa_array.py`: directions of arrival from a coherent multichannel recording (`.npy`), by root-MUSIC
 - `examples/sonde_descent.py`: predict a radiosonde landing after losing signal, and check that the error bars are honest
 
 ## How the code is checked
 
 The tests compare each algorithm with theory or with a second route to the same answer. For instance, the smoother must
 equal direct conditioning of the joint Gaussian, all four alternative Kalman forms must agree, H∞ at θ = 0 must be the Kalman filter, and
-every CFAR variant must deliver its design false-alarm rate. The JavaScript behind the demos is tested against the Python.
+every CFAR variant must deliver its design false-alarm rate, and the adaptive array detectors must hold theirs whatever the interference. The JavaScript behind the demos is tested against the Python.
 
 ## Layout
 
@@ -66,10 +71,11 @@ delab/       the toolbox
 tutorials/   source of every tutorial (edit these)
 notebooks/   executed notebooks (generated)
 docs/        the website, served by GitHub Pages
-tools/       build_tutorials.py and build_index.py regenerate notebooks/ and docs/
+tools/       build_tutorials.py, build_index.py and build_api.py regenerate notebooks/ and docs/
 ```
 
 After changing a tutorial: `pip install -e ".[docs]"`, then `python tools/build_tutorials.py 9` to rebuild number 9.
+After changing a docstring: `python tools/build_api.py`. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## References
 

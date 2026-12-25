@@ -9,8 +9,9 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/04_mle_em.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/04_mle_em.py">Source on GitHub</a></p>
 <h1>4. Maximum likelihood, moments and EM</h1>
 <p>When no efficient estimator exists in closed form, maximise the likelihood. For large records the MLE is
 unbiased, attains the CRLB and is Gaussian. The difficulty is purely computational: finding the <em>global</em> maximum.</p>
@@ -56,7 +57,7 @@ print(<span class="s">&quot;AR estimate&quot;</span>, np.round(a, 3), <span clas
 <h2>Expectation-maximisation: pretend the missing data are known</h2>
 <p>In a Gaussian mixture we do not see which component produced each sample. EM alternates between</p>
 <ul>
-<li><strong>E step:</strong> the posterior probability 0 that sample 1 came from component 2</li>
+<li><strong>E step:</strong> the posterior probability $\gamma_{nk}$ that sample $n$ came from component $k$</li>
 <li><strong>M step:</strong> weighted means and variances using those probabilities</li>
 </ul>
 <p>Each pass can only raise the likelihood. The same idea will tune a Kalman filter's noise levels in tutorial 9.</p>

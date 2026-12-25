@@ -8,8 +8,8 @@
 
 # %%
 import numpy as np
-from delab import nonlinear as nl
-from delab import plotstyle as ps
+
+from delab import nonlinear as nl, plotstyle as ps
 
 HS, DT, GROUND, LOST = 7400.0, 5.0, 300.0, 1500.0
 fall = lambda x: np.stack([x[..., 0] - DT * np.exp(x[..., 1] + x[..., 0] / (2 * HS)), x[..., 1]], axis=-1)

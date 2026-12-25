@@ -25,20 +25,47 @@ def bayes_threshold(p0, c00=0.0, c01=1.0, c10=1.0, c11=0.0):
 
 # ---------------------------------------------------------------- known signals
 def matched_filter(x, s, C=None):
-    """Statistic x' C^-1 s (C = noise covariance; white when omitted). ``x`` may hold rows of data."""
+    """Statistic s^H C^-1 x (C = noise covariance; white when omitted). ``x`` may hold rows of data.
+
+    Complex data give a complex result: take ``.real`` when the phase is known and
+    ``abs() ** 2`` when it is not.
+    """
     w = np.asarray(s) if C is None else cho_solve(cho_factor(C), s)
-    return np.asarray(x) @ w
+    return np.asarray(x) @ np.conj(w)
 
 
 def deflection(s, var=1.0, C=None):
     """d^2, the squared mean shift over variance: energy/noise ratio for a known signal."""
-    s = np.asarray(s, float)
-    return s @ s / var if C is None else s @ cho_solve(cho_factor(C), s)
+    s = np.asarray(s)
+    return np.vdot(s, s).real / var if C is None else np.vdot(s, cho_solve(cho_factor(C), s)).real
 
 
 def pd_known(d2, pfa):
     """Pd of the clairvoyant matched filter: Q(Qinv(pfa) - d)."""
     return qfunc(qinv(pfa) - np.sqrt(d2))
+
+
+def pd_coherent(snr, pfa, n=1):
+    """Pd for ``n`` pulses added in phase, phase known; ``snr`` = pulse energy / complex noise variance."""
+    return qfunc(qinv(pfa) - np.sqrt(2 * n * np.asarray(snr, float)))
+
+
+def pd_noncoherent(snr, pfa, n=1, swerling=0):
+    """Pd when the phase is unknown and ``n`` pulse magnitudes-squared are summed.
+
+    swerling 0: steady target. 1: Rayleigh amplitude, fixed over the n pulses.
+    2: Rayleigh amplitude, independent from pulse to pulse. ``snr`` is the mean per pulse.
+    """
+    snr = np.asarray(snr, float)
+    thr = chi2.isf(pfa, 2 * n)
+    if swerling == 0:
+        return ncx2.sf(thr, 2 * n, np.maximum(2 * n * snr, 1e-12))
+    if swerling == 2:
+        return chi2.sf(thr / (1 + snr), 2 * n)
+    if swerling != 1:
+        raise ValueError("swerling must be 0, 1 or 2")
+    u, w = np.polynomial.laguerre.laggauss(80)     # average the steady-target Pd over exponential power
+    return np.sum(w * ncx2.sf(thr, 2 * n, np.maximum(2 * n * snr[..., None] * u, 1e-12)), axis=-1)
 
 
 # ---------------------------------------------------------------- random signals
@@ -60,22 +87,26 @@ def glrt_linear(x, H, var=None):
     """GLRT for theta = 0 against theta != 0 in x = H theta + WGN.
 
     Known ``var``: chi-square statistic. Unknown: F statistic, which is CFAR in the noise power.
-    ``x`` may hold one record per row.
+    ``x`` may hold one record per row. Complex data are handled (the known-variance statistic is
+    then doubled so that it is chi-square with 2p degrees of freedom).
     """
     x = np.atleast_2d(x)
     N, p = H.shape
     Qh, _ = np.linalg.qr(H)
-    Es = np.sum((x @ Qh) ** 2, axis=1)
+    Es = np.sum(np.abs(x @ Qh.conj()) ** 2, axis=1)
     if var is not None:
-        return Es / var
-    return (Es / p) / ((np.sum(x**2, axis=1) - Es) / (N - p))
+        return (2 if np.iscomplexobj(x) or np.iscomplexobj(H) else 1) * Es / var
+    return (Es / p) / ((np.sum(np.abs(x) ** 2, axis=1) - Es) / (N - p))
 
 
-def glrt_linear_perf(pfa, p, lam, N=None):
+def glrt_linear_perf(pfa, p, lam, N=None, complex_data=False):
     """(threshold, Pd) for :func:`glrt_linear`. Give ``N`` for the unknown-variance form.
 
-    lam = |H theta|^2 / var is the noncentrality parameter.
+    lam = |H theta|^2 / var is the noncentrality parameter. A complex problem is a real one
+    with twice the parameters, samples and noncentrality; ``complex_data`` applies that.
     """
+    if complex_data:
+        p, lam, N = 2 * p, 2 * np.asarray(lam), None if N is None else 2 * N
     if N is None:
         thr = chi2.isf(pfa, p)
         return thr, ncx2.sf(thr, p, lam) if np.any(np.asarray(lam) > 0) else chi2.sf(thr, p)
@@ -101,6 +132,30 @@ def tone_detector(x, var, pfa):
     k = 1 + np.argmax(I[1 : last + 1])
     thr = -np.log(-np.expm1(np.log1p(-pfa) / last))
     return bool(I[k] > thr), k / N, I[k], thr
+
+
+# ---------------------------------------------------------------- Rao and Wald tests
+def rao_test(score, fim):
+    """Rao (score) test statistic g' I^-1 g, both evaluated under H0. No MLE is needed."""
+    score = np.atleast_1d(score)
+    return score @ np.linalg.solve(np.atleast_2d(fim), score)
+
+
+def wald_test(theta_hat, fim, theta0=0.0):
+    """Wald test statistic (theta^ - theta0)' I(theta^) (theta^ - theta0)."""
+    e = np.atleast_1d(theta_hat) - theta0
+    return e @ np.atleast_2d(fim) @ e
+
+
+def rao_linear(x, H, score, info):
+    """Rao test for theta = 0 in x = H theta + IID noise with any smooth PDF p(w).
+
+    score : the function -p'(w)/p(w), applied to each sample (w / var for Gaussian noise)
+    info  : its mean square, the Fisher information for a shift in one sample
+    The statistic is asymptotically chi-square with p degrees of freedom under H0.
+    """
+    Qh, _ = np.linalg.qr(H)
+    return np.sum((score(np.atleast_2d(x)) @ Qh) ** 2, axis=1) / info
 
 
 # ---------------------------------------------------------------- CFAR

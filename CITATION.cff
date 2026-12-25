@@ -1,0 +1,13 @@
+cff-version: 1.2.0
+message: "If you use this toolbox or its tutorials, please cite it as below."
+title: "Detection & Estimation Lab"
+abstract: "A Python toolbox, tutorials and interactive demos for detection theory, estimation theory and state filtering."
+type: software
+authors:
+  - family-names: Hong
+    given-names: Jeremy
+version: 0.2.0
+date-released: 2026-12-25
+license: MIT
+repository-code: "https://github.com/hongselectronics/detection-estimation-lab"
+url: "https://hongselectronics.github.io/detection-estimation-lab/"

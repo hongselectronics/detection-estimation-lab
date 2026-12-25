@@ -9,13 +9,15 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/02_crlb_mvu.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/02_crlb_mvu.py">Source on GitHub</a></p>
 <h1>2. The Cramér-Rao bound: how good can an estimator be?</h1>
 <p>Before designing an estimator, ask what the data allow. The Fisher information measures how sharply
 the likelihood changes with the parameter, and its inverse bounds the variance of <em>every</em> unbiased
 estimator:</p>
-<p>0</p>
+<p>$$\operatorname{var}(\hat\theta_i) \ge \left[\mathbf I^{-1}(\boldsymbol\theta)\right]_{ii},
+\qquad [\mathbf I]_{ij} = -E\!\left[\frac{\partial^2 \ln p(\mathbf x;\boldsymbol\theta)}{\partial\theta_i\,\partial\theta_j}\right]$$</p>
 <p><strong>Read alongside:</strong> Kay I, Ch. 2–3, 5 · Setoodeh, Habibi &amp; Haykin, §4.4</p>
 <pre class='code'><code>import numpy as np
 from delab import estimation as est, signals as sig
@@ -24,10 +26,10 @@ from delab import plotstyle as ps
 plt = ps.use()
 rng = np.random.default_rng(2)</code></pre>
 <h2>A signal in white Gaussian noise</h2>
-<p>When 0 the information needs only the signal's sensitivity to each parameter:</p>
-<p>1</p>
-<p>So for a sinusoid, frequency sensitivity grows with 2: late samples have had longer to accumulate phase.
-Summing 3 is what gives the frequency bound its 4 behaviour.</p>
+<p>When $x[n]=s[n;\boldsymbol\theta]+w[n]$ the information needs only the signal's sensitivity to each parameter:</p>
+<p>$$[\mathbf I]_{ij} = \frac{1}{\sigma^2}\sum_n \frac{\partial s[n]}{\partial\theta_i}\frac{\partial s[n]}{\partial\theta_j}$$</p>
+<p>So for a sinusoid, frequency sensitivity grows with $n$: late samples have had longer to accumulate phase.
+Summing $n^2$ is what gives the frequency bound its $1/N^3$ behaviour.</p>
 <pre class='code'><code>A, f0, phi, var = 1.0, 0.12, 0.4, 0.5
 for N in (50, 100, 200, 400):
     n = np.arange(N)
@@ -37,7 +39,7 @@ for N in (50, 100, 200, 400):
 N= 100  sd(A) &gt;= 0.1000   sd(f) &gt;= 5.52e-04   sd(phase) &gt;= 0.1985 rad
 N= 200  sd(A) &gt;= 0.0707   sd(f) &gt;= 1.95e-04   sd(phase) &gt;= 0.1409 rad
 N= 400  sd(A) &gt;= 0.0500   sd(f) &gt;= 6.89e-05   sd(phase) &gt;= 0.0998 rad</pre>
-<p>Doubling 0 cuts the amplitude bound by 1 but the frequency bound by about 2.</p>
+<p>Doubling $N$ cuts the amplitude bound by $\sqrt2$ but the frequency bound by about $2\sqrt2$.</p>
 <h2>Does anything reach the bound? The threshold effect</h2>
 <p>The maximum likelihood estimator does, until the noise grows large enough for some <em>other</em> peak of the
 periodogram to win. Below that SNR the error jumps by orders of magnitude, and the CRLB, being a local
@@ -60,8 +62,8 @@ ax.legend()
 plt.show()</code></pre>
 <figure><img src="02_crlb_mvu-1.png" alt="Frequency estimation from 32 samples" loading="lazy"></figure>
 <h2>A biased estimator can win on mean-square error</h2>
-<p>The bound covers unbiased estimators only. Shrinking the sample mean by a factor 0 trades bias for variance:
-1. The best 2 depends on the unknown 3, so it cannot be used
+<p>The bound covers unbiased estimators only. Shrinking the sample mean by a factor $a&lt;1$ trades bias for variance:
+$\text{mse}(a) = a^2\sigma^2/N + (a-1)^2A^2$. The best $a$ depends on the unknown $A$, so it cannot be used
 directly. That dead end is why classical theory insists on unbiasedness, and it is also the opening for Bayesian
 estimation in tutorial 5.</p>
 <pre class='code'><code>a = np.linspace(0, 1.2, 200)
@@ -79,7 +81,7 @@ plt.show()</code></pre>
 <h2>Try it</h2>
 <ol>
 <li>Assume the phase is known and drop it from the parameter vector. How much does the frequency bound improve, and
-   why does putting 0 at the <em>centre</em> of the record remove the penalty?</li>
+   why does putting $n=0$ at the <em>centre</em> of the record remove the penalty?</li>
 <li>Use <code>est.fim_gaussian</code> with <code>dC</code> to bound the variance of a noise-power estimate, then check it against
    <code>x.var()</code> in simulation.</li>
 <li>Repeat the threshold experiment with <code>N = 128</code>. Which way does the threshold move?</li>

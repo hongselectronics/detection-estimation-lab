@@ -80,6 +80,37 @@ for f0, name in ((40 / N, "on a bin centre"), (40.5 / N, "halfway between bins")
 # %% [markdown]
 # The second loss is *scalloping*: a tone between bins splits its energy. Zero-padding recovers most of it.
 #
+# ## Three tests that agree in the limit
+#
+# The GLRT needs the maximum likelihood estimate. Two relatives ask slightly different questions:
+#
+# - **Wald:** estimate the parameter, then ask how many standard errors it sits from zero, $T_W=\hat{\boldsymbol\theta}^T\mathbf I(\hat{\boldsymbol\theta})\hat{\boldsymbol\theta}$
+# - **Rao:** stay at $\boldsymbol\theta=\mathbf 0$ and ask how steeply the likelihood climbs away from it, $T_R=\mathbf g^T\mathbf I^{-1}(\mathbf 0)\,\mathbf g$ with $\mathbf g$ the gradient of the log-likelihood
+#
+# Rao needs no estimate at all, which matters when the MLE is expensive. For large records all three are $\chi^2$ under $\mathcal H_0$ and
+# perform alike. Here they look for a DC level of unknown size in Laplacian noise, where the MLE is the median and the Rao test only counts signs.
+
+# %%
+N, A = 200, 0.2
+H1 = np.ones((N, 1))
+
+
+def three_tests(x):
+    med = np.median(x, axis=1)
+    return {"GLRT": 2 * (np.abs(x).sum(1) - np.abs(x - med[:, None]).sum(1)), "Wald": N * med**2,
+            "Rao": det.rao_linear(x, H1, np.sign, 1.0)}
+
+
+t0, t1 = three_tests(rng.laplace(size=(20_000, N))), three_tests(A + rng.laplace(size=(20_000, N)))
+thr = chi2.isf(0.01, 1)
+print("test    Pfa (design 0.010)     Pd")
+for k in t0:
+    print(f"{k:5s} {np.mean(t0[k] > thr):12.4f} {np.mean(t1[k] > thr):13.3f}")
+
+# %% [markdown]
+# With 200 samples the agreement is only approximate. Wald runs above its design false-alarm rate, which flatters its detection
+# figure, and Rao's count of signs moves in steps, so it lands just under. `det.roc` compares them fairly.
+#
 # ## Try it
 #
 # 1. Give the estimator-correlator the wrong correlation (0.5 instead of 0.95). Does it still beat the energy detector?

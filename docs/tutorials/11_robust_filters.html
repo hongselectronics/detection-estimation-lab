@@ -9,8 +9,9 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/11_robust_filters.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/11_robust_filters.py">Source on GitHub</a></p>
 <h1>11. When the model is wrong: H∞, FIR, SVSF and multiple models</h1>
 <p>The Kalman filter is optimal <em>for the model you gave it</em>. These filters give up some of that optimality to survive modelling errors.</p>
 <table>
@@ -53,9 +54,9 @@ plt = ps.use()
 rms = lambda e: float(np.sqrt(np.mean(e**2)))</code></pre>
 <h2>H∞: prepare for an adversary</h2>
 <p>Treat noise as an opponent with limited energy and require</p>
-<p>0</p>
-<p>The recursion is the Kalman filter with one extra term, 1, that keeps the covariance (and so the gain) larger. At 2 it <em>is</em> the
-Kalman filter. Too large a 3 asks for the impossible, and no solution exists.</p>
+<p>$$\frac{\sum\|\mathbf x-\hat{\mathbf x}\|^2}{\text{disturbance energy}} &lt; \frac1\theta$$</p>
+<p>The recursion is the Kalman filter with one extra term, $-\theta\bar{\mathbf S}$, that keeps the covariance (and so the gain) larger. At $\theta=0$ it <em>is</em> the
+Kalman filter. Too large a $\theta$ asks for the impossible, and no solution exists.</p>
 <pre class='code'><code>F, Q = models.constant_velocity(1.0, 0.001)
 H, R, x0, P0 = np.array([[1.0, 0]]), np.array([[1.0]]), np.zeros(2), np.eye(2)
 print(<span class="s">&quot;theta   nominal RMS   RMS with an unmodelled constant acceleration of 0.02&quot;</span>)
@@ -74,7 +75,7 @@ for th in (0.0, 0.1, 0.2, 0.3):
 <pre class='out'>0.30      0.488         0.640</pre>
 <p>A little accuracy is lost when the model is right, and much more is saved when it is wrong.</p>
 <h2>UFIR: a finite memory cannot be poisoned for long</h2>
-<p>The unbiased FIR filter ignores noise statistics and initial conditions and fits the last 0 measurements. Small 1 is noisy, large 2 is biased by process noise,
+<p>The unbiased FIR filter ignores noise statistics and initial conditions and fits the last $N$ measurements. Small $N$ is noisy, large $N$ is biased by process noise,
 and there is an optimum between them.</p>
 <pre class='code'><code>F, Q = models.constant_velocity(1.0, 0.01)
 R = np.array([[9.0]])
@@ -120,7 +121,7 @@ UFIR, N = 19               RMS before  1.50   during and after  12.07</pre>
 <figure><img src="11_robust_filters-2.png" alt="Position error; velocity kicked during steps 150-154" loading="lazy"></figure>
 <h2>SVSF: switching with a soft edge</h2>
 <p>The corrective term always points toward the measurement and is large enough to guarantee convergence. The raw version chatters; replacing
-0 with a saturation of width 1 removes the chatter inside the boundary layer.</p>
+$\operatorname{sign}(e)$ with a saturation of width $\psi$ removes the chatter inside the boundary layer.</p>
 <pre class='code'><code>A = np.array([[1, 0.05], [-0.4, 0.95]])
 xs, ys = kal.simulate(A, np.eye(2), 1e-5 * np.eye(2), 0.01 * np.eye(2), [1, 0], 200, rng=2)
 wrong = lambda z: A @ z * np.array([1.0, 0.8])         <span class="c"># model error in the second state</span>

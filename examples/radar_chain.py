@@ -5,8 +5,8 @@
 
 # %%
 import numpy as np
-from delab import detection as det, kalman as kal, models, signals as sig
-from delab import plotstyle as ps
+
+from delab import detection as det, models, plotstyle as ps, signals as sig
 
 rng = np.random.default_rng(0)
 CELLS, SCANS, L = 600, 60, 64

@@ -9,8 +9,9 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/12_nonlinear_filters.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/12_nonlinear_filters.py">Source on GitHub</a></p>
 <h1>12. Nonlinear filtering: EKF, UKF, CKF and particles</h1>
 <p>The exact answer is Bayes' rule applied forever:</p>
 <p>$$p(\mathbf x_k|\mathbf y_{1:k}) \propto p(\mathbf y_k|\mathbf x_k)\int p(\mathbf x_k|\mathbf x_{k-1})\,p(\mathbf x_{k-1}|\mathbf y_{1:k-1})\,d\mathbf x_{k-1}$$</p>

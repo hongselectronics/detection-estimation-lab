@@ -1,10 +1,9 @@
 """Each test checks the code against theory or against an independent route to the same answer."""
 import numpy as np
 import pytest
-from scipy.stats import chi2, norm
+from scipy.stats import norm
 
-from delab import control, detection as det, estimation as est, kalman as kal
-from delab import models, nonlinear as nl, robust as rob, signals as sig
+from delab import control, detection as det, estimation as est, kalman as kal, models, nonlinear as nl, robust as rob, signals as sig
 
 RNG = 12345
 
@@ -15,7 +14,7 @@ def test_ar_autocorr_matches_psd_and_samples():
     r = sig.ar_autocorr(a, 1.0, 60)
     f = np.linspace(-0.5, 0.5, 4001)
     psd = sig.ar_psd(a, 1.0, f)
-    assert np.isclose(np.trapezoid(psd, f) if hasattr(np, "trapezoid") else np.trapz(psd, f), r[0], rtol=1e-4)
+    assert np.isclose(np.trapezoid(psd, f) if hasattr(np, "trapezoid") else np.trapz(psd, f), r[0], rtol=1e-4)  # noqa: NPY201
     x = sig.ar_process(a, 200_000, rng=RNG)
     assert np.allclose(sig.autocorr(x, 5), r[:5], atol=0.03)
 

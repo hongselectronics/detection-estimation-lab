@@ -9,14 +9,16 @@
 </head>
 <body class="tutorial">
 <header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
-<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a></nav></header>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
 <main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/03_least_squares.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/03_least_squares.py">Source on GitHub</a></p>
 <h1>3. Linear models: BLUE, least squares and recursion</h1>
-<p>Many problems fit 0. With Gaussian noise of covariance 1
+<p>Many problems fit $\mathbf x = \mathbf H\boldsymbol\theta + \mathbf w$. With Gaussian noise of covariance $\mathbf C$
 the best unbiased estimator has a closed form:</p>
-<p>2</p>
+<p>$$\hat{\boldsymbol\theta} = (\mathbf H^T\mathbf C^{-1}\mathbf H)^{-1}\mathbf H^T\mathbf C^{-1}\mathbf x,\qquad
+\mathbf C_{\hat\theta} = (\mathbf H^T\mathbf C^{-1}\mathbf H)^{-1}$$</p>
 <p>Without the Gaussian assumption the same formula is still the best <em>linear</em> unbiased estimator. Without any noise
-model at all, setting 3 gives ordinary least squares.</p>
+model at all, setting $\mathbf C=\mathbf I$ gives ordinary least squares.</p>
 <p><strong>Read alongside:</strong> Kay I, Ch. 4, 6, 8 · Simon, Ch. 3</p>
 <pre class='code'><code>import numpy as np
 from delab import estimation as est, signals as sig
@@ -48,7 +50,7 @@ print(<span class="s">f&quot;  BLUE, predicted              {cov[1,1]**.5:.3f}&q
   BLUE, actual                 0.625
   BLUE, predicted              0.626</pre>
 <h2>Geometry</h2>
-<p>Least squares projects 0 onto the column space of 1. The residual is orthogonal to every
+<p>Least squares projects $\mathbf x$ onto the column space of $\mathbf H$. The residual is orthogonal to every
 column, which is the whole content of the normal equations.</p>
 <pre class='code'><code>x = X[0]
 th, J = est.least_squares(x, H)
@@ -57,9 +59,9 @@ print(<span class="s">&quot;H&#x27; (x - H theta) =&quot;</span>, np.round(H.T @
 <h2>One sample at a time</h2>
 <p>Recursive least squares never refits. It corrects the old estimate by a gain times the <em>innovation</em>, the part of the
 new sample that was not predictable:</p>
-<p>0</p>
+<p>$$\hat{\boldsymbol\theta}_k = \hat{\boldsymbol\theta}_{k-1} + \mathbf K_k\,(x_k - \mathbf h_k^T\hat{\boldsymbol\theta}_{k-1})$$</p>
 <p>Look closely: this is already a Kalman filter for a state that does not move. If the parameters drift, a forgetting factor
-1 stops the gain from dying.</p>
+$\lambda&lt;1$ stops the gain from dying.</p>
 <pre class='code'><code>T = 600
 theta = np.where(np.arange(T) &lt; 300, 1.0, -0.5)
 regress = rng.standard_normal(T)
@@ -75,7 +77,7 @@ plt.show()</code></pre>
 <figure><img src="03_least_squares-1.png" alt="Tracking a parameter that jumps" loading="lazy"></figure>
 <h2>Try it</h2>
 <ol>
-<li>Plot the effective memory 0 against the steady-state jitter for several 1.</li>
+<li>Plot the effective memory $1/(1-\lambda)$ against the steady-state jitter for several $\lambda$.</li>
 <li>Use <code>est.constrained_ls</code> to force the fitted line through the origin, and compare the residual energy.</li>
 <li>Overfit on purpose: raise the polynomial order and watch the residual fall while the parameter variance climbs.</li>
 </ol>

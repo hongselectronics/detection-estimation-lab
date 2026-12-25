@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "delab"
-version = "0.1.0"
+version = "0.2.0"
 description = "Detection, estimation and state filtering: a Python toolbox with tutorials and interactive demos"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,8 +12,20 @@ license = "MIT"
 authors = [{ name = "Jeremy Hong" }]
 dependencies = ["numpy>=1.23", "scipy>=1.9", "matplotlib>=3.6"]
 
+keywords = ["signal processing", "detection", "estimation", "kalman filter", "radar", "array processing"]
+classifiers = [
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://hongselectronics.github.io/detection-estimation-lab/"
+Repository = "https://github.com/hongselectronics/detection-estimation-lab"
+
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "ruff>=0.16,<0.17"]
 docs = ["jupytext", "nbconvert", "nbclient", "ipykernel", "markdown"]
 
 [tool.setuptools]
@@ -21,3 +33,20 @@ packages = ["delab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 150
+extend-exclude = ["notebooks", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "NPY"]
+ignore = ["E731", "E741", "E702", "B007", "B023", "B905"]   # lambdas and short maths names are deliberate here
+
+[tool.ruff.lint.per-file-ignores]
+"tutorials/*" = ["E402", "E501", "I001"]
+"examples/*" = ["E402"]
+"tools/build_index.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-first-party = ["delab"]

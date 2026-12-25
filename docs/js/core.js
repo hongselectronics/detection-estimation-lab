@@ -106,6 +106,57 @@
     const M = w.length, idx = new Int32Array(M); let c = w[0], j = 0;
     for (let i = 0; i < M; i++) { const t = (u + i) / M; while (t > c && j < M - 1) c += w[++j]; idx[i] = j; } return idx;
   }
-  const api = { rng, qfunc, qinv, gauss, fft, fitEnergy, mleFrequency, crlbFrequency, cfarScale, cfar, kfAxis, rtsAxis, ufirAxis, systematic };
+  /* Line arrays. A complex m-vector is stored as [re..., im...] and a Hermitian matrix as the real symmetric
+     2m x 2m matrix [[A, -B], [B, A]], so that ordinary real linear algebra does all the work. */
+  function steer(theta, m, d = 0.5) {
+    const v = new Float64Array(2 * m);
+    for (let k = 0; k < m; k++) { const p = 2 * Math.PI * d * k * Math.sin(theta); v[k] = Math.cos(p); v[m + k] = Math.sin(p); }
+    return v;
+  }
+  function arrayCov(X, m) { // sample covariance of snapshots, each stored as [re..., im...]
+    const R = Array.from({ length: 2 * m }, () => new Float64Array(2 * m));
+    for (const x of X) for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) {
+      const re = (x[i] * x[j] + x[m + i] * x[m + j]) / X.length, im = (x[m + i] * x[j] - x[i] * x[m + j]) / X.length;
+      R[i][j] += re; R[m + i][m + j] += re; R[m + i][j] += im; R[i][m + j] -= im;
+    }
+    return R;
+  }
+  function matInv(A) { // Gauss-Jordan with partial pivoting
+    const n = A.length, M = A.map((r, i) => { const o = new Float64Array(2 * n); o.set(r); o[n + i] = 1; return o; });
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]]; const d = M[c][c];
+      for (let k = 0; k < 2 * n; k++) M[c][k] /= d;
+      for (let r = 0; r < n; r++) if (r !== c) { const f = M[r][c]; if (f) for (let k = 0; k < 2 * n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map(r => r.slice(n));
+  }
+  function symEig(A) { // cyclic Jacobi; eigenvalues in descending order, eigenvectors as rows of vec
+    const n = A.length, a = A.map(r => Float64Array.from(r)), V = a.map((_, i) => { const r = new Float64Array(n); r[i] = 1; return r; });
+    for (let sweep = 0; sweep < 80; sweep++) {
+      let off = 0, tot = 0; for (let p = 0; p < n; p++) for (let q = 0; q < n; q++) { tot += a[p][q] ** 2; if (q > p) off += a[p][q] ** 2; }
+      if (off <= 1e-26 * tot) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        if (a[p][q] === 0) continue;
+        const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = (th < 0 ? -1 : 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (const M of [a, V]) for (let k = 0; k < n; k++) { const x = M[k][p], y = M[k][q]; M[k][p] = c * x - s * y; M[k][q] = s * x + c * y; }
+        for (let k = 0; k < n; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+      }
+    }
+    const idx = [...Array(n).keys()].sort((i, j) => a[j][j] - a[i][i]);
+    return { val: idx.map(i => a[i][i]), vec: idx.map(i => V.map(r => r[i])) };
+  }
+  /* Beamformer, Capon and MUSIC spectra for k sources over a grid of angles (radians). */
+  function spatialSpectra(R, m, k, grid, d = 0.5) {
+    const Ri = matInv(R), E = symEig(R).vec.slice(0, 2 * k), out = { bartlett: [], capon: [], music: [] };
+    const quad = (v, A) => { let s = 0; for (let i = 0; i < v.length; i++) { let r = 0; for (let j = 0; j < v.length; j++) r += A[i][j] * v[j]; s += v[i] * r; } return s; };
+    for (const t of grid) {
+      const a = steer(t, m, d); let rest = m;
+      for (const v of E) { let p = 0; for (let i = 0; i < 2 * m; i++) p += v[i] * a[i]; rest -= p * p; }
+      out.bartlett.push(quad(a, R) / (m * m)); out.capon.push(1 / quad(a, Ri)); out.music.push(1 / Math.max(rest, 1e-12));
+    }
+    return out;
+  }
+  const api = { steer, arrayCov, matInv, symEig, spatialSpectra, rng, qfunc, qinv, gauss, fft, fitEnergy, mleFrequency, crlbFrequency, cfarScale, cfar, kfAxis, rtsAxis, ufirAxis, systematic };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Core = api;
 })(this);

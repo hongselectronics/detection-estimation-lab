@@ -8,7 +8,7 @@
 
 # %%
 import numpy as np
-from delab import detection as det, signals as sig
+from delab import detection as det
 from delab import plotstyle as ps
 
 plt = ps.use()

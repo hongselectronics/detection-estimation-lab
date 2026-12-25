@@ -4,10 +4,18 @@ on:
   pull_request:
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ["3.10", "3.13"]
+        include:
+          - os: windows-latest
+            python: "3.13"
+    env:
+      MPLBACKEND: agg
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,8 +25,8 @@ jobs:
         with:
           node-version: 22
       - run: pip install -e ".[dev]"
+      - run: ruff check .
       - run: pytest -q
       - name: Run the examples
-        env:
-          MPLBACKEND: agg
+        shell: bash
         run: for f in examples/*.py; do echo "$f"; python "$f"; done

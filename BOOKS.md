@@ -11,7 +11,7 @@ Where each chapter is covered. "Not yet" means exactly that.
 | 7, 9: maximum likelihood, moments | 4 | `mle_sinusoid`, `gauss_newton`, `em_gmm`, `yule_walker` |
 | 10–12: Bayesian, MMSE, MAP, Wiener | 5 | `bayes_linear`, `wiener_fir`, `wiener_smoother` |
 | 13: Kalman filters | 9, 12 | `kalman.kf`, `nonlinear.ekf` |
-| 15: complex data | – | `signals.cwhite` only; complex CRLB and MLE not yet |
+| 15: complex data | 14 | `signals.cwhite`, `fim_cgaussian`, `crlb_ctone`, `mle_ctone`; `blue` and `least_squares` accept complex data |
 
 ## Kay, *Vol. II: Detection Theory* (1998)
 
@@ -20,12 +20,12 @@ Where each chapter is covered. "Not yet" means exactly that.
 | 2: PDFs, Monte Carlo | 1 | `signals`, `detection.roc` |
 | 3–4: Neyman-Pearson, matched filters | 6 | `matched_filter`, `deflection`, `pd_known`, `bayes_threshold` |
 | 5: random signals | 7 | `energy_detector`, `estimator_correlator` |
-| 6–7: composite tests, unknown parameters | 7 | `glrt_linear`, `glrt_linear_perf`, `tone_detector` (Rao and Wald tests: not yet) |
+| 6–7: composite tests, unknown parameters | 7 | `glrt_linear`, `glrt_linear_perf`, `tone_detector`, `rao_test`, `wald_test` (locally most powerful test: not yet) |
 | 8: random signals, unknown parameters | – | not yet |
 | 9: unknown noise | 8 | `glrt_linear` with unknown variance, `cfar`, `pd_ca_cfar` |
-| 10: non-Gaussian noise | 8 | `laplace_statistics` |
+| 10: non-Gaussian noise | 7, 8 | `laplace_statistics`, `rao_linear` |
 | 12: model change | 8 | `cusum`, `jump_glrt` (segmentation by dynamic programming: not yet) |
-| 13: arrays and vector data | – | not yet |
+| 13: complex data, arrays | 14 | `pd_coherent`, `pd_noncoherent`, complex `matched_filter` and `glrt_linear`, the `arrays` module (broadband arrays: not yet) |
 
 ## Simon, *Optimal State Estimation* (2006)
 
@@ -35,8 +35,8 @@ Where each chapter is covered. "Not yet" means exactly that.
 | 5: Kalman filter | 9 | `kf`, `nees`, `chi2_band` |
 | 6: sequential, information, square root, U-D | 10 | `kf_sequential`, `information_filter`, `kf_sqrt`, `kf_ud` |
 | 7: steady state, fading memory | 9, 10 | `steady_state`, `kf(fading=...)` (coloured noise, constraints: not yet) |
-| 8: continuous-time filter | – | not yet |
-| 9: smoothing | 9 | `rts` (fixed-point and fixed-lag: not yet) |
+| 8: continuous-time filter | 9 | `bucy_steady`, `riccati` (steady state and covariance only; no continuous-time simulator) |
+| 9: smoothing | 9 | `rts`, `fixed_lag` (fixed-point: not yet) |
 | 10: verification, multiple models | 9, 11 | `Track.nis`, `imm` |
 | 11: H∞ filter | 11 | `robust.hinf` |
 | 12: mixed and constrained H∞ | – | not yet |
@@ -76,3 +76,6 @@ Where each chapter is covered. "Not yet" means exactly that.
 | 8: sequential and U-D filters | 10 | `kf_sequential`, `kf_ud` |
 
 Kay's Volume III, *Practical Algorithm Development*, is not covered.
+
+Tutorial 14 also goes beyond the books in places: MUSIC, ESPRIT, MVDR with diagonal loading, and the adaptive matched filter and
+Kelly detector are standard array-processing results that Kay's Chapter 13 leads up to but does not develop.

@@ -1,13 +1,14 @@
 """Write docs/index.html from the demo and tutorial descriptions below. Run:  python tools/build_index.py"""
 import html
 from pathlib import Path
+
 R=Path(__file__).resolve().parents[1]
 def key(c,t,k=""): return f'<span class="key" style="--c:var(--{c})"><i class="{k}"></i>{t}</span>'
 def sl(i,label,lo,hi,step,v): return f'<label class="ctl"><span>{label}<b id="{i}-v"></b></span><input type="range" id="{i}" min="{lo}" max="{hi}" step="{step}" value="{v}"></label>'
 def demo(id,h,intro,plots,controls,read,tries,src,tut,first=False):
     split=' split' if len(plots)==2 and not id=='pulse' else ''
     P=''.join(f'<div><p class="plot-title">{t} {k}</p><canvas id="{c}" {a} aria-label="{al}"></canvas></div>' for t,k,c,a,al in plots)
-    head=f'<h2 id="{id}-h">{h}</h2><p>{intro}</p>' 
+    head=f'<h2 id="{id}-h">{h}</h2><p>{intro}</p>'
     return f'''<section class="demo{' first' if first else ''}" id="{id}" aria-labelledby="{id}-h">
 {head}
 <div class="face"><div class="plots{split}">{P}</div>
@@ -44,6 +45,12 @@ D.append(demo('bound','How well can you measure a frequency?','The Cramér-Rao b
  ro('This estimate misses by','bo-m')+ro('Bound on the RMS error','bo-c')+ro('Simulated trials per point','bo-t'),
  ['Lower the SNR and press “New noise” until a different peak wins. That is an outlier, and outliers cause the jump.','Double N. The bound drops by about 2.8 times, and the breakdown moves to a lower SNR.','The bound knows only about the main peak, so it gives no warning.'],
  'Kay I, Ch. 3 and Ch. 7','02_crlb_mvu'))
+D.append(demo('array','Two transmitters, one antenna array','Two signals on the same frequency arrive from slightly different directions. A row of antennas can tell them apart, but how well depends on what you do with the data.',
+ [('Where the power seems to come from',key('orange','plain beamformer')+key('aqua','Capon')+key('blue','MUSIC')+key('ink','true directions'),'ar-a','','Spatial spectrum from three direction-finding methods')],
+ sl('ar-m','Antennas',4,16,1,8)+sl('ar-s','Separation',1,30,1,8)+sl('ar-p','SNR per antenna',-10,30,1,10)+sl('ar-n','Snapshots',10,500,10,100)+'<label class="ctl"><span>Signals</span><select id="ar-c"><option value="0">Independent</option><option value="1">Coherent (multipath)</option></select></label><button id="ar-new">New noise</button>',
+ ro('Beamwidth of this array','ar-bw')+ro('Beamformer','ar-1')+ro('Capon','ar-2')+ro('MUSIC','ar-3'),
+ ['With the separation below the beamwidth, the plain beamformer merges the two into one peak. Capon and MUSIC find both.','Lower the SNR to 0 dB and Capon gives up first. Then cut the snapshots to 10 and MUSIC fails too. Both depend on a good covariance estimate.','Switch to coherent signals, as when one is a reflection of the other. No method finds the true directions any more, and Capon and MUSIC lose their sharp peaks.'],
+ 'Kay II, Ch. 13','14_complex_arrays'))
 D.append(demo('bayes','What should you believe after N samples?','You are measuring a constant level in noise. The prior says what you believed beforehand, and each sample pulls the posterior toward the data.',
  [('Belief about the level',key('data','prior')+key('aqua','data alone')+key('blue','posterior')+key('ink','truth'),'ba-a','class="pick"','Prior, likelihood and posterior densities')],
  sl('ba-m','Prior mean',-3,3,.1,-1.5)+sl('ba-s','Prior spread σ',.1,3,.1,.8)+sl('ba-r','Noise σ',.2,5,.1,2)+'<button id="ba-1">Add a sample</button><button id="ba-10">Add 10</button><button id="ba-0">Start over</button>',
@@ -80,7 +87,8 @@ les=[('Random signals','AR processes, spectra, autocorrelation','Kay I App. 1; K
 ('Numerics','Square root, U-D, information, fading memory','Simon Ch. 6–7; Wang & Guan Ch. 8'),
 ('Wrong models','H∞, UFIR, SVSF, multiple models','Simon Ch. 10–11; Shmaliy & Zhao Ch. 4, 6, 8; Setoodeh Ch. 7'),
 ('Nonlinear filters','EKF, UKF, CKF, particles, posterior bound','Simon Ch. 13–15; Setoodeh Ch. 4–6'),
-('Feedback','Observers, LQR, LQG, disturbance rejection','Wang & Guan Ch. 1, 3–5, 7')]
+('Feedback','Observers, LQR, LQG, disturbance rejection','Wang & Guan Ch. 1, 3–5, 7'),
+('Complex data and arrays','IQ tones, unknown phase, beamforming, MUSIC, adaptive detection','Kay I Ch. 15; Kay II Ch. 13')]
 files=sorted((R/'tutorials').glob('*.py'))
 rows=''.join(f'<tr><td>{i+1}</td><td><a href="tutorials/{f.stem}.html">{html.escape(a)}</a><br><span style="font-weight:400;color:var(--soft)">{html.escape(b)}</span></td><td>{html.escape(c)}</td></tr>' for i,(f,(a,b,c)) in enumerate(zip(files,les)))
 page=f'''<!DOCTYPE html>
@@ -94,10 +102,10 @@ page=f'''<!DOCTYPE html>
 </head>
 <body>
 <header class="top"><a class="home" href="#">Detection &amp; Estimation Lab</a>
-<nav><a href="#demos">Demos</a><a href="#tutorials">Tutorials</a><a href="#toolbox">Toolbox</a></nav></header>
+<nav><a href="#demos">Demos</a><a href="#tutorials">Tutorials</a><a href="#toolbox">Toolbox</a><a href="api.html">API</a></nav></header>
 <main>
 <h1>Is it signal, or is it noise?</h1>
-<p class="lede">Eight experiments to run in your browser, thirteen tutorials, and the Python toolbox behind them.</p>
+<p class="lede">Nine experiments to run in your browser, fourteen tutorials, and the Python toolbox behind them.</p>
 <div id="demos">
 {chr(10).join(D)}
 </div>
@@ -105,7 +113,7 @@ page=f'''<!DOCTYPE html>
 <p>Each one is a script you can step through cell by cell in Spyder or VS Code, a Jupyter notebook, and a web page. They are written to be read next to the books, not instead of them.</p>
 <table class="lessons"><tbody>{rows}</tbody></table></section>
 <section class="list" id="toolbox"><h2>Toolbox</h2>
-<p>The <code>delab</code> package needs only NumPy, SciPy and Matplotlib. Its tests check every algorithm against theory or against a second, independent way of getting the same answer.</p>
+<p>The <code>delab</code> package needs only NumPy, SciPy and Matplotlib. Its tests check every algorithm against theory or against a second, independent way of getting the same answer. Every function is listed in the <a href="api.html">API reference</a>.</p>
 <pre><code>pip install -e .
 
 from delab import kalman, models
