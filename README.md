@@ -47,22 +47,25 @@ where the toolbox installs itself.
 | 9 | Kalman filter | tuning, consistency, smoothing, learning Q and R, continuous time |
 | 10 | Numerics | square root, U-D, information and fading-memory forms |
 | 11 | Wrong models | H∞, unbiased FIR, SVSF, IMM |
-| 12 | Nonlinear filters | EKF, UKF, CKF, particles, posterior CRLB |
+| 12 | Nonlinear filters | EKF, UKF, CKF, sigma-point choices, particles, posterior CRLB |
 | 13 | Feedback | observers, LQR, LQG, disturbance rejection |
 | 14 | Complex data and arrays | IQ tones, unknown phase, beamforming, MUSIC, adaptive detection |
+| 15 | Particle filters in depth | importance sampling, resampling, proposal densities, auxiliary filter, MAP paths |
 
 ## Examples
 
 - `examples/radar_chain.py`: pulse compression, CFAR and tracking of one target through a clutter step
 - `examples/iq_tones.py`: find narrowband signals in an IQ recording (`.cf32`, `.cs16`, `.npy`) at a false-alarm rate you choose
 - `examples/doa_array.py`: directions of arrival from a coherent multichannel recording (`.npy`), by root-MUSIC
+- `examples/imu_tracker.py`: 2D inertial navigation with a biased gyro and accelerometer, corrected by position fixes (EKF)
+- `examples/frequency_tracker.py`: follow a wandering tone in real time with EKF, UKF and particle filters, against a block peak search
 - `examples/sonde_descent.py`: predict a radiosonde landing after losing signal, and check that the error bars are honest
 
 ## How the code is checked
 
 The tests compare each algorithm with theory or with a second route to the same answer. For instance, the smoother must
 equal direct conditioning of the joint Gaussian, all four alternative Kalman forms must agree, H∞ at θ = 0 must be the Kalman filter, and
-every CFAR variant must deliver its design false-alarm rate, and the adaptive array detectors must hold theirs whatever the interference. The JavaScript behind the demos is tested against the Python.
+every CFAR variant must deliver its design false-alarm rate, the adaptive array detectors must hold theirs whatever the interference, and every particle filter must converge to the Kalman filter, likelihood included. The JavaScript behind the demos is tested against the Python.
 
 ## Layout
 
@@ -84,6 +87,13 @@ After changing a docstring: `python tools/build_api.py`. Changes are listed in [
 - Y. S. Shmaliy and S. Zhao, *Optimal and Robust State Estimation* (2022)
 - P. Setoodeh, S. Habibi and S. Haykin, *Nonlinear Filters* (2022)
 - L. Wang and R. Guan, *State Feedback Control and Kalman Filtering with MATLAB/Simulink Tutorials* (2023)
+
+Tutorial 15 also draws on four papers:
+
+- M. S. Arulampalam, S. Maskell, N. Gordon and T. Clapp, "A tutorial on particle filters for online nonlinear/non-Gaussian Bayesian tracking", *IEEE Trans. Signal Processing* 50(2), 2002
+- A. Doucet, S. Godsill and C. Andrieu, "On sequential Monte Carlo sampling methods for Bayesian filtering", *Statistics and Computing* 10, 2000
+- M. K. Pitt and N. Shephard, "Filtering via simulation: auxiliary particle filters", *J. American Statistical Association* 94(446), 1999
+- S. Godsill, A. Doucet and M. West, "Maximum a posteriori sequence estimation using Monte Carlo particle filters", *Annals of the Institute of Statistical Mathematics* 53(1), 2001
 
 These are independent study notes. The text, code and figures are original, and nothing from the books is reproduced. Buy or borrow the books: the
 tutorials assume you have them open.

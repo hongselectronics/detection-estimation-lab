@@ -88,7 +88,8 @@ les=[('Random signals','AR processes, spectra, autocorrelation','Kay I App. 1; K
 ('Wrong models','H∞, UFIR, SVSF, multiple models','Simon Ch. 10–11; Shmaliy & Zhao Ch. 4, 6, 8; Setoodeh Ch. 7'),
 ('Nonlinear filters','EKF, UKF, CKF, particles, posterior bound','Simon Ch. 13–15; Setoodeh Ch. 4–6'),
 ('Feedback','Observers, LQR, LQG, disturbance rejection','Wang & Guan Ch. 1, 3–5, 7'),
-('Complex data and arrays','IQ tones, unknown phase, beamforming, MUSIC, adaptive detection','Kay I Ch. 15; Kay II Ch. 13')]
+('Complex data and arrays','IQ tones, unknown phase, beamforming, MUSIC, adaptive detection','Kay I Ch. 15; Kay II Ch. 13'),
+('Particle filters in depth','Importance sampling, resampling, proposal densities, auxiliary filter, MAP paths','Simon Ch. 15; Setoodeh Ch. 6; Arulampalam et al. 2002')]
 files=sorted((R/'tutorials').glob('*.py'))
 rows=''.join(f'<tr><td>{i+1}</td><td><a href="tutorials/{f.stem}.html">{html.escape(a)}</a><br><span style="font-weight:400;color:var(--soft)">{html.escape(b)}</span></td><td>{html.escape(c)}</td></tr>' for i,(f,(a,b,c)) in enumerate(zip(files,les)))
 page=f'''<!DOCTYPE html>
@@ -105,7 +106,7 @@ page=f'''<!DOCTYPE html>
 <nav><a href="#demos">Demos</a><a href="#tutorials">Tutorials</a><a href="#toolbox">Toolbox</a><a href="api.html">API</a></nav></header>
 <main>
 <h1>Is it signal, or is it noise?</h1>
-<p class="lede">Nine experiments to run in your browser, fourteen tutorials, and the Python toolbox behind them.</p>
+<p class="lede">Nine experiments to run in your browser, fifteen tutorials, and the Python toolbox behind them.</p>
 <div id="demos">
 {chr(10).join(D)}
 </div>

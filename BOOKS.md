@@ -40,7 +40,7 @@ Where each chapter is covered. "Not yet" means exactly that.
 | 10: verification, multiple models | 9, 11 | `Track.nis`, `imm` |
 | 11: H∞ filter | 11 | `robust.hinf` |
 | 12: mixed and constrained H∞ | – | not yet |
-| 13–15: EKF, UKF, particle filter | 12 | `ekf`, `ukf`, `particle_filter` |
+| 13–15: EKF, UKF, particle filter | 12, 15 | `ekf`, `ukf`, `scaled_sigma_points`, `particle_filter`, the `particles` module |
 
 ## Shmaliy & Zhao, *Optimal and Robust State Estimation* (2022)
 
@@ -60,7 +60,7 @@ Where each chapter is covered. "Not yet" means exactly that.
 | 2–3: observability, observers | 13 | `control.observability`, `place_observer` |
 | 4: Bayesian filtering, posterior CRLB | 12 | `point_mass_filter`, `pcrlb` |
 | 5: Gaussian filters | 10, 12 | `ekf`, `ukf`, `ckf`, `information_filter` |
-| 6: particle filter | 12 | `particle_filter` |
+| 6: particle filter | 12, 15 | `particle_filter`, `sir`, `auxiliary_pf`, `resample` |
 | 7: smooth variable-structure filter | 11 | `robust.svsf` |
 | 10: expectation-maximisation | 4, 9 | `em_gmm`, `em_noise` |
 | 8–9, 11–12: deep learning, reinforcement learning, nonparametric Bayes | – | not yet |
@@ -79,3 +79,7 @@ Kay's Volume III, *Practical Algorithm Development*, is not covered.
 
 Tutorial 14 also goes beyond the books in places: MUSIC, ESPRIT, MVDR with diagonal loading, and the adaptive matched filter and
 Kelly detector are standard array-processing results that Kay's Chapter 13 leads up to but does not develop.
+
+Tutorial 15 follows the particle-filter literature more than any one of the books: importance densities, the auxiliary particle
+filter and MAP sequence estimation by the Viterbi algorithm come from the papers listed at the end of that tutorial. The two case
+studies in `examples/` (`imu_tracker.py`, `frequency_tracker.py`) are standard exercises for a state-space tracking course.

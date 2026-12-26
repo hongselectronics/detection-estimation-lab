@@ -37,6 +37,9 @@ def ekf(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=_sub, timed=Fal
             A = F(x) if F else jacobian(lambda z: _call(f, z, k, timed), x)
             x = _call(f, x, k, timed)
             P = A @ P @ A.T + Q
+        if not np.all(np.isfinite(y[k])):          # nothing measured: keep the prediction
+            o.x[k], o.P[k], o.innov[k] = x, P, np.nan
+            continue
         xi = x
         for _ in range(iters):
             J = np.atleast_2d(H(xi) if H else jacobian(h, xi))
@@ -51,21 +54,61 @@ def ekf(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=_sub, timed=Fal
     return o
 
 
-def sigma_points(x, P, kappa):
-    """2n+1 symmetric sigma points and weights. kappa = 0 reduces to the cubature rule."""
+def _msqrt(A, kind):
+    """Matrix square root S with S S' = A: lower-triangular Cholesky, or the symmetric root."""
+    if kind == "chol":
+        return np.linalg.cholesky(A)
+    if kind != "sym":
+        raise ValueError(f"unknown square root {kind!r}")
+    w, V = np.linalg.eigh(A)
+    return (V * np.sqrt(np.maximum(w, 0))) @ V.T
+
+
+def sigma_points(x, P, kappa, sqrt="chol"):
+    """2n+1 symmetric sigma points and weights. kappa = 0 reduces to the cubature rule.
+
+    Any matrix square root gives points with the right mean and covariance; ``sqrt`` picks
+    "chol" (cheap, the default) or "sym" (the symmetric root, which spreads points along the
+    principal axes).
+    """
     n = len(x)
-    L = np.linalg.cholesky((n + kappa) * P)
+    L = _msqrt((n + kappa) * P, sqrt)
     w = np.full(2 * n + 1, 0.5 / (n + kappa))
     w[0] = kappa / (n + kappa)
     return np.vstack([x, x + L.T, x - L.T]), w
 
 
-def unscented_transform(fun, x, P, kappa=None):
-    """Mean and covariance of fun(X) for X ~ N(x, P), by sigma points."""
-    X, w = sigma_points(np.atleast_1d(np.asarray(x, float)), np.atleast_2d(P), 3 - np.size(x) if kappa is None else kappa)
+def scaled_sigma_points(x, P, alpha=1e-3, beta=2.0, kappa=0.0, sqrt="chol"):
+    """Scaled sigma points: returns (points, mean weights, covariance weights).
+
+    alpha sets the spread (small values keep the points close to the mean, which protects against
+    far-away nonlinearities); beta = 2 folds in the fourth moment of a Gaussian.
+    """
+    n = len(x)
+    lam = alpha**2 * (n + kappa) - n
+    L = _msqrt((n + lam) * P, sqrt)
+    wm = np.full(2 * n + 1, 0.5 / (n + lam))
+    wm[0] = lam / (n + lam)
+    wc = wm.copy()
+    wc[0] += 1 - alpha**2 + beta
+    return np.vstack([x, x + L.T, x - L.T]), wm, wc
+
+
+def unscented_transform(fun, x, P, kappa=None, sqrt="chol", alpha=None, beta=2.0):
+    """Mean and covariance of fun(X) for X ~ N(x, P), by sigma points.
+
+    Give ``alpha`` to use the scaled set of :func:`scaled_sigma_points`; otherwise the basic set
+    with ``kappa`` (default 3 - n) is used.
+    """
+    x, P = np.atleast_1d(np.asarray(x, float)), np.atleast_2d(P)
+    if alpha is None:
+        X, wm = sigma_points(x, P, 3 - len(x) if kappa is None else kappa, sqrt)
+        wc = wm
+    else:
+        X, wm, wc = scaled_sigma_points(x, P, alpha, beta, kappa or 0.0, sqrt)
     Z = fun(X)
-    m = w @ Z
-    return m, (Z - m).T @ (w[:, None] * (Z - m))
+    m = wm @ Z
+    return m, (Z - m).T @ (wc[:, None] * (Z - m))
 
 
 def ukf(y, f, h, Q, R, x0, P0, kappa=None, residual=_sub, timed=False):
@@ -81,6 +124,9 @@ def ukf(y, f, h, Q, R, x0, P0, kappa=None, residual=_sub, timed=False):
             X = _call(f, X, k, timed)
             x = w @ X
             P = (X - x).T @ (w[:, None] * (X - x)) + Q
+        if not np.all(np.isfinite(y[k])):
+            o.x[k], o.P[k], o.innov[k] = x, P, np.nan
+            continue
         X, w = sigma_points(x, P, kappa)
         Z = h(X)
         z = Z[0] + w @ residual(Z, Z[0])  # average residuals, so wrapped angles are safe

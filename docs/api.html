@@ -11,8 +11,8 @@
 <nav><a href="index.html#demos">Demos</a><a href="index.html#tutorials">Tutorials</a><a href="api.html">API</a></nav></header>
 <main>
 <h1>API reference</h1>
-<p>Version 0.2.0. Generated from the docstrings, so <code>help(delab.kalman.kf)</code> in Python shows the same text.</p>
-<p class="links"><a href="#signals">signals</a><a href="#estimation">estimation</a><a href="#detection">detection</a><a href="#kalman">kalman</a><a href="#robust">robust</a><a href="#nonlinear">nonlinear</a><a href="#arrays">arrays</a><a href="#control">control</a><a href="#models">models</a><a href="#plotstyle">plotstyle</a></p>
+<p>Version 0.3.0. Generated from the docstrings, so <code>help(delab.kalman.kf)</code> in Python shows the same text.</p>
+<p class="links"><a href="#signals">signals</a><a href="#estimation">estimation</a><a href="#detection">detection</a><a href="#kalman">kalman</a><a href="#robust">robust</a><a href="#nonlinear">nonlinear</a><a href="#particles">particles</a><a href="#arrays">arrays</a><a href="#control">control</a><a href="#models">models</a><a href="#plotstyle">plotstyle</a></p>
 <h2 id="signals">signals</h2>
 <p>Random signals: generation, second-order statistics and Gaussian tail helpers.</p>
 <h3 id="signals.qfunc"><code>signals.qfunc</code><span class="sig">(x)</span></h3>
@@ -252,21 +252,33 @@ psi   : smoothing boundary width per measurement; None keeps the raw (chattering
 <p>Nonlinear filtering for x[k] = f(x[k-1]) + w,  y[k] = h(x[k]) + v.</p>
 <h3 id="nonlinear.wrap"><code>nonlinear.wrap</code><span class="sig">(a)</span></h3>
 <pre class="doc">Wrap an angle to [-pi, pi).</pre>
-<h3 id="nonlinear.ekf"><code>nonlinear.ekf</code><span class="sig">(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=&lt;function _sub at 0x7f63e2c98400&gt;, timed=False)</span></h3>
+<h3 id="nonlinear.ekf"><code>nonlinear.ekf</code><span class="sig">(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False)</span></h3>
 <pre class="doc">Extended Kalman filter. <code>iters</code> &gt; 1 relinearises the update (iterated EKF).
 
 Jacobian functions F(x), H(x) are optional; central differences are used otherwise.</pre>
-<h3 id="nonlinear.sigma_points"><code>nonlinear.sigma_points</code><span class="sig">(x, P, kappa)</span></h3>
-<pre class="doc">2n+1 symmetric sigma points and weights. kappa = 0 reduces to the cubature rule.</pre>
-<h3 id="nonlinear.unscented_transform"><code>nonlinear.unscented_transform</code><span class="sig">(fun, x, P, kappa=None)</span></h3>
-<pre class="doc">Mean and covariance of fun(X) for X ~ N(x, P), by sigma points.</pre>
-<h3 id="nonlinear.ukf"><code>nonlinear.ukf</code><span class="sig">(y, f, h, Q, R, x0, P0, kappa=None, residual=&lt;function _sub at 0x7f63e2c98400&gt;, timed=False)</span></h3>
+<h3 id="nonlinear.sigma_points"><code>nonlinear.sigma_points</code><span class="sig">(x, P, kappa, sqrt=&#x27;chol&#x27;)</span></h3>
+<pre class="doc">2n+1 symmetric sigma points and weights. kappa = 0 reduces to the cubature rule.
+
+Any matrix square root gives points with the right mean and covariance; <code>sqrt</code> picks
+&quot;chol&quot; (cheap, the default) or &quot;sym&quot; (the symmetric root, which spreads points along the
+principal axes).</pre>
+<h3 id="nonlinear.scaled_sigma_points"><code>nonlinear.scaled_sigma_points</code><span class="sig">(x, P, alpha=0.001, beta=2.0, kappa=0.0, sqrt=&#x27;chol&#x27;)</span></h3>
+<pre class="doc">Scaled sigma points: returns (points, mean weights, covariance weights).
+
+alpha sets the spread (small values keep the points close to the mean, which protects against
+far-away nonlinearities); beta = 2 folds in the fourth moment of a Gaussian.</pre>
+<h3 id="nonlinear.unscented_transform"><code>nonlinear.unscented_transform</code><span class="sig">(fun, x, P, kappa=None, sqrt=&#x27;chol&#x27;, alpha=None, beta=2.0)</span></h3>
+<pre class="doc">Mean and covariance of fun(X) for X ~ N(x, P), by sigma points.
+
+Give <code>alpha</code> to use the scaled set of <code>scaled_sigma_points</code>; otherwise the basic set
+with <code>kappa</code> (default 3 - n) is used.</pre>
+<h3 id="nonlinear.ukf"><code>nonlinear.ukf</code><span class="sig">(y, f, h, Q, R, x0, P0, kappa=None, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False)</span></h3>
 <pre class="doc">Unscented Kalman filter with additive noise; default kappa = max(0, 3 - n).</pre>
 <h3 id="nonlinear.ckf"><code>nonlinear.ckf</code><span class="sig">(y, f, h, Q, R, x0, P0, **kw)</span></h3>
 <pre class="doc">Cubature Kalman filter: the third-degree spherical-radial rule (all weights positive).</pre>
 <h3 id="nonlinear.systematic_resample"><code>nonlinear.systematic_resample</code><span class="sig">(w, rng)</span></h3>
 <pre class="doc">Indices of a low-variance resample with probabilities <code>w</code>.</pre>
-<h3 id="nonlinear.particle_filter"><code>nonlinear.particle_filter</code><span class="sig">(y, f, h, Q, R, x0, P0, M=1000, ess=0.5, roughen=0.0, residual=&lt;function _sub at 0x7f63e2c98400&gt;, timed=False, sampler=None, loglik=None, rng=None, keep=False)</span></h3>
+<h3 id="nonlinear.particle_filter"><code>nonlinear.particle_filter</code><span class="sig">(y, f, h, Q, R, x0, P0, M=1000, ess=0.5, roughen=0.0, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, sampler=None, loglik=None, rng=None, keep=False)</span></h3>
 <pre class="doc">Bootstrap particle filter: propagate through the model, weight by likelihood, resample.
 
 ess      resample when the effective sample size falls below this fraction of M
@@ -284,6 +296,71 @@ Returns (posterior densities with shape (T, len(grid)), posterior means).</pre>
 
 <code>sampler(M, rng)</code> draws initial states consistent with covariance <code>P0</code>.
 No filter can achieve a lower mean-square error matrix on this model.</pre>
+<h2 id="particles">particles</h2>
+<p>Sequential Monte Carlo in depth: importance sampling, resampling schemes, importance densities,
+the auxiliary particle filter, kernel density estimates and particle MAP (Viterbi) sequences.</p>
+<h3 id="particles.ess"><code>particles.ess</code><span class="sig">(w)</span></h3>
+<pre class="doc">Effective sample size of normalised weights: M when uniform, 1 when one weight has it all.</pre>
+<h3 id="particles.normalize"><code>particles.normalize</code><span class="sig">(logw)</span></h3>
+<pre class="doc">Turn log-weights into (normalised weights, log of their mean before normalising).</pre>
+<h3 id="particles.importance_sample"><code>particles.importance_sample</code><span class="sig">(logtarget, sample, logproposal, M, rng=None)</span></h3>
+<pre class="doc">Self-normalised importance sampling.
+
+logtarget   log of the target density, possibly missing its normalising constant
+sample      sample(M, rng) -&gt; M draws from the proposal
+logproposal log density of the proposal
+Returns (x, w, log_Z): the draws, their normalised weights, and the log of the estimated
+normalising constant of the target. E[g(X)] is then estimated by <code>w @ g(x)</code>.</pre>
+<h3 id="particles.resample"><code>particles.resample</code><span class="sig">(w, rng=None, scheme=&#x27;systematic&#x27;)</span></h3>
+<pre class="doc">Indices of a resampled population. Every scheme keeps particle i an average of M w[i] times.
+
+multinomial  M independent draws: simplest, noisiest
+stratified   one draw in each of M equal strata
+systematic   one draw, repeated at spacing 1/M: the usual choice
+residual     floor(M w[i]) copies for certain, the remainder by multinomial draws</pre>
+<h3 id="particles.kde"><code>particles.kde</code><span class="sig">(x, w, grid, bandwidth=None)</span></h3>
+<pre class="doc">Weighted Gaussian kernel density estimate of scalar particles, evaluated on <code>grid</code>.
+
+The default bandwidth is Silverman&#x27;s rule with the effective sample size. It assumes one
+hump and smooths away separate modes; pass a smaller <code>bandwidth</code> when you expect several.</pre>
+<h3 id="particles.fixed_proposal"><code>particles.fixed_proposal</code><span class="sig">(mean, cov)</span></h3>
+<pre class="doc">An importance density N(mean, cov) that ignores both the last state and the measurement.
+
+It is the simplest density to reason about and almost always a poor one: use it to see why
+a proposal has to follow the state.</pre>
+<h3 id="particles.sir"><code>particles.sir</code><span class="sig">(y, f, h, Q, R, sampler, M=1000, proposal=&#x27;prior&#x27;, scheme=&#x27;systematic&#x27;, ess_min=0.5, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, loglik=None, rng=None, keep=False)</span></h3>
+<pre class="doc">Sequential importance sampling with resampling, for a choice of importance density.
+
+sampler   sampler(M, rng) -&gt; (M, n) draws of x[0] from its prior
+proposal  &quot;prior&quot;       draw from the dynamics and weight by the likelihood (bootstrap filter)
+          &quot;linearized&quot;  Gaussian approximation to p(x[k] | x[k-1], y[k]) from linearising h
+                        about f(x[k-1]); it is exactly the optimal density when h is linear
+          callable      proposal(x_prev, y, k, rng) -&gt; (x, log q(x | x_prev, y))
+ess_min   resample when the effective sample size drops below this fraction of M
+          (0 never resamples, which is plain sequential importance sampling; 1 always does)
+keep      store every cloud and its weights, before resampling, in <code>extra[&quot;clouds&quot;]</code>
+
+Returns a Track with the weighted mean and covariance, <code>loglik</code> (an estimate of the log
+marginal likelihood of the data) and <code>extra[&quot;ess&quot;]</code>.</pre>
+<h3 id="particles.auxiliary_pf"><code>particles.auxiliary_pf</code><span class="sig">(y, f, h, Q, R, sampler, M=1000, lookahead=&#x27;mean&#x27;, proposal=&#x27;prior&#x27;, scheme=&#x27;systematic&#x27;, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, loglik=None, rng=None, keep=False)</span></h3>
+<pre class="doc">Auxiliary particle filter: look at the next measurement before choosing whom to propagate.
+
+Each particle is scored by how well it is expected to explain y[k]. Survivors are drawn in
+proportion to weight times score, moved forward, and reweighted by what the score got wrong.
+
+lookahead &quot;mean&quot;        score = likelihood at the predicted state f(x), the original recipe.
+                        Good when process noise is small; poor, even harmful, when it is not.
+          &quot;predictive&quot;  score = p(y[k] | x[k-1]) with h linearised, which allows for process noise
+proposal  &quot;prior&quot; or &quot;linearized&quot;, as in <code>sir</code>. With lookahead &quot;predictive&quot; and proposal
+          &quot;linearized&quot; the filter is fully adapted: for a linear sensor every weight is equal.</pre>
+<h3 id="particles.particle_map"><code>particles.particle_map</code><span class="sig">(clouds, y, f, h, Q, R, logprior, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, loglik=None)</span></h3>
+<pre class="doc">Most probable state *sequence*, searched over the particle positions by the Viterbi algorithm.
+
+clouds    list of (particles, weights) from <code>sir(..., keep=True)</code>; only positions are used
+logprior  function giving log p(x[0]) up to a constant
+Returns (path with shape (T, n), log posterior of that path up to a constant). The cost is
+T M^2, so thin the clouds first if M is large. Unlike the posterior mean, the result is
+always a state the model considers plausible, which matters when the posterior has several peaks.</pre>
 <h2 id="arrays">arrays</h2>
 <p>Sensor arrays: beamforming, direction finding and adaptive detection on a uniform line array.</p>
 <h3 id="arrays.steering"><code>arrays.steering</code><span class="sig">(theta, m, d=0.5)</span></h3>

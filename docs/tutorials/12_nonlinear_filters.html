@@ -53,6 +53,30 @@ plt.show()
 print(<span class="s">f&quot;mean of y: true {np.exp(-0.045):.4f}   linearised {g(m)[1]:.4f}   unscented {um[1]:.4f}&quot;</span>)</code></pre>
 <figure><img src="12_nonlinear_filters-1.png" alt="Two-sigma ellipses after a polar-to-Cartesian transform" loading="lazy"></figure>
 <pre class='out'>mean of y: true 0.9560   linearised 1.0000   unscented 0.9560</pre>
+<h2>Which square root, and how far out?</h2>
+<p>Sigma points are the mean plus and minus the columns of a square root of $(n+\kappa)\mathbf P$. Every square root reproduces the input
+mean and covariance exactly, so the choice shows only after the nonlinearity. The scaled set adds $\alpha$, which pulls the points toward
+the mean, and $\beta$, which corrects the covariance for a Gaussian's fourth moment. Here the range and bearing errors are correlated.</p>
+<pre class='code'><code>sd = np.array([0.05, 0.3])
+Pc = np.outer(sd, sd) * np.array([[1, 0.8], [0.8, 1]])
+big = g(m + rng.standard_normal((1_000_000, 2)) @ np.linalg.cholesky(Pc).T)
+print(<span class="s">f&quot;{&#x27;sigma points&#x27;:36s} mean of y   variance of x   variance of y&quot;</span>)
+print(<span class="s">f&quot;{&#x27;truth (a million samples)&#x27;:36s} {big[:, 1].mean():8.4f} {big[:, 0].var():13.4f} {big[:, 1].var():15.5f}&quot;</span>)
+choices = {<span class="s">&quot;Cholesky root, kappa = 1&quot;</span>: dict(), <span class="s">&quot;symmetric root, kappa = 1&quot;</span>: dict(sqrt=<span class="s">&quot;sym&quot;</span>), <span class="s">&quot;Cholesky root, kappa = 0 (cubature)&quot;</span>: dict(kappa=0.0),
+           <span class="s">&quot;scaled, alpha = 0.001, beta = 2&quot;</span>: dict(alpha=1e-3), <span class="s">&quot;scaled, alpha = 1, beta = 2&quot;</span>: dict(alpha=1.0)}
+for name, kw in choices.items():
+    um, uP = nl.unscented_transform(g, m, Pc, **kw)
+    print(<span class="s">f&quot;{name:36s} {um[1]:8.4f} {uP[0, 0]:13.4f} {uP[1, 1]:15.5f}&quot;</span>)</code></pre>
+<pre class='out'>sigma points                         mean of y   variance of x   variance of y
+truth (a million samples)              0.9559        0.0827         0.00576
+Cholesky root, kappa = 1               0.9555        0.0860         0.00331
+symmetric root, kappa = 1              0.9560        0.0826         0.00589
+Cholesky root, kappa = 0 (cubature)    0.9554        0.0873         0.00238
+scaled, alpha = 0.001, beta = 2        0.9550        0.0903         0.00655
+scaled, alpha = 1, beta = 2            0.9554        0.0875         0.00636</pre>
+<p>The mean hardly notices. The small variance does: the two Cholesky sets miss it by about half, while the symmetric root lands almost
+exactly and the scaled sets with $\beta=2$ come within about 15%. No choice is best for every problem, which is why these are tuning
+parameters. A sampled truth like this one is the way to check them.</p>
 <h2>A tracking problem, with the bound for company</h2>
 <p>A target passes a range-and-bearing sensor. The posterior CRLB says what the best conceivable filter could do.</p>
 <pre class='code'><code>F, Q = models.constant_velocity(1.0, 0.01, dims=2)
@@ -111,10 +135,10 @@ ax.grid(False)
 ax.set(title=<span class="s">&quot;Exact posterior (shading), often two-peaked&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, ylabel=<span class="s">&quot;state&quot;</span>, ylim=(-35, 35))
 ax.legend(loc=<span class="s">&quot;lower right&quot;</span>, ncol=2)
 plt.show()</code></pre>
-<pre class='out'>grid (reference)   RMS error  4.61
-particle           RMS error  4.68
-UKF                RMS error 10.96
-EKF                RMS error 22.80</pre>
+<pre class='out'>grid (reference)   RMS error  5.06
+particle           RMS error  5.17
+UKF                RMS error 11.92
+EKF                RMS error 25.33</pre>
 <figure><img src="12_nonlinear_filters-3.png" alt="Exact posterior (shading), often two-peaked" loading="lazy"></figure>
 <h2>Try it</h2>
 <ol>

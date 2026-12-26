@@ -116,8 +116,8 @@ for s_db in (-10, 0, 10, 20):
     e = [arr.root_music(arr.scm(arr.snapshots([th], [s], m, n_snap, rng=rng)), 1)[0] - th for _ in range(400)]
     print(<span class="s">f&quot;{s_db:8d} dB {deg(np.sqrt(np.mean(np.square(e)))):17.3f}° {deg(np.sqrt(arr.crlb_doa(th, s, m, n_snap))):12.3f}°&quot;</span>)</code></pre>
 <pre class='out'>SNR per element   root-MUSIC RMS error   bound</pre>
-<pre class='out'>     -10 dB             4.634°        0.912°
-       0 dB             0.216°        0.214°</pre>
+<pre class='out'>     -10 dB             4.634°        0.912°</pre>
+<pre class='out'>       0 dB             0.216°        0.214°</pre>
 <pre class='out'>      10 dB             0.065°        0.065°</pre>
 <pre class='out'>      20 dB             0.020°        0.020°</pre>
 <h2>Multipath breaks the subspace</h2>
@@ -202,7 +202,7 @@ for name, power in ((<span class="s">&quot;white noise only&quot;</span>, 0.0), 
    signal you wanted. Then add diagonal loading.</li>
 <li>Space the elements a full wavelength apart (<code>d=1.0</code>). Where does the second, false peak appear, and why?</li>
 </ol>
-<nav class="pager"><a href="13_feedback_lqg.html"><span>Previous</span>13. Using the estimate: observers, LQR and LQG</a><i></i></nav>
+<nav class="pager"><a href="13_feedback_lqg.html"><span>Previous</span>13. Using the estimate: observers, LQR and LQG</a><a href="15_particle_filters.html"><span>Next</span>15. Particle filters in depth</a></nav>
 </main>
 <script src="../vendor/katex/katex.min.js"></script>
 <script src="../vendor/katex/auto-render.min.js"></script>

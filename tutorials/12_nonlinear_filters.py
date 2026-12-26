@@ -51,6 +51,30 @@ plt.show()
 print(f"mean of y: true {np.exp(-0.045):.4f}   linearised {g(m)[1]:.4f}   unscented {um[1]:.4f}")
 
 # %% [markdown]
+# ## Which square root, and how far out?
+#
+# Sigma points are the mean plus and minus the columns of a square root of $(n+\kappa)\mathbf P$. Every square root reproduces the input
+# mean and covariance exactly, so the choice shows only after the nonlinearity. The scaled set adds $\alpha$, which pulls the points toward
+# the mean, and $\beta$, which corrects the covariance for a Gaussian's fourth moment. Here the range and bearing errors are correlated.
+
+# %%
+sd = np.array([0.05, 0.3])
+Pc = np.outer(sd, sd) * np.array([[1, 0.8], [0.8, 1]])
+big = g(m + rng.standard_normal((1_000_000, 2)) @ np.linalg.cholesky(Pc).T)
+print(f"{'sigma points':36s} mean of y   variance of x   variance of y")
+print(f"{'truth (a million samples)':36s} {big[:, 1].mean():8.4f} {big[:, 0].var():13.4f} {big[:, 1].var():15.5f}")
+choices = {"Cholesky root, kappa = 1": dict(), "symmetric root, kappa = 1": dict(sqrt="sym"), "Cholesky root, kappa = 0 (cubature)": dict(kappa=0.0),
+           "scaled, alpha = 0.001, beta = 2": dict(alpha=1e-3), "scaled, alpha = 1, beta = 2": dict(alpha=1.0)}
+for name, kw in choices.items():
+    um, uP = nl.unscented_transform(g, m, Pc, **kw)
+    print(f"{name:36s} {um[1]:8.4f} {uP[0, 0]:13.4f} {uP[1, 1]:15.5f}")
+
+# %% [markdown]
+# The mean hardly notices. The small variance does: the two Cholesky sets miss it by about half, while the symmetric root lands almost
+# exactly and the scaled sets with $\beta=2$ come within about 15%. No choice is best for every problem, which is why these are tuning
+# parameters. A sampled truth like this one is the way to check them.
+
+# %% [markdown]
 # ## A tracking problem, with the bound for company
 #
 # A target passes a range-and-bearing sensor. The posterior CRLB says what the best conceivable filter could do.

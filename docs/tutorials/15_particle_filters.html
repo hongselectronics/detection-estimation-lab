@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>15. Particle filters in depth</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
+<main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/15_particle_filters.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/15_particle_filters.py">Source on GitHub</a></p>
+<h1>15. Particle filters in depth</h1>
+<p>Tutorial 12 used a particle filter as a black box. This one opens it. A particle filter is importance sampling done over and
+over, and each design choice in it (what to propose, when to resample, what to report) follows from that one idea.</p>
+<p><strong>Read alongside:</strong> Simon, Ch. 15 · Setoodeh, Habibi &amp; Haykin, Ch. 6 · Arulampalam, Maskell, Gordon &amp; Clapp, "A tutorial on particle
+filters for online nonlinear/non-Gaussian Bayesian tracking", <em>IEEE Trans. Signal Processing</em> 50(2), 2002</p>
+<pre class='code'><code>import numpy as np
+from scipy.stats import norm
+from delab import kalman as kal, models, nonlinear as nl, particles as pt
+from delab import plotstyle as ps
+
+plt = ps.use()
+rng = np.random.default_rng(15)
+rms = lambda e: float(np.sqrt(np.mean(np.square(e))))</code></pre>
+<h2>Monte Carlo integration, and where it wastes effort</h2>
+<p>Any expectation is an integral, and any integral can be estimated by averaging over random draws:</p>
+<p>$$E[g(X)]=\int g(x)\,p(x)\,dx\;\approx\;\frac1M\sum_{i=1}^M g(x_i),\qquad x_i\sim p$$</p>
+<p>The error falls as $1/\sqrt M$ in any number of dimensions. But when $g$ lives where $p$ almost never goes, nearly every draw is
+wasted. <strong>Importance sampling</strong> draws from another density $q$ that does go there and corrects with weights $p(x_i)/q(x_i)$.</p>
+<p>The probability that a standard normal exceeds 4 is about 3 in 100,000.</p>
+<pre class='code'><code>M, exact = 10_000, norm.sf(4)
+logp = lambda x: norm.logpdf(x[:, 0])
+plain, weighted = [], []
+for _ in range(200):
+    plain.append(np.mean(rng.standard_normal(M) &gt; 4))
+    x, w, log_z = pt.importance_sample(logp, lambda M, r: 4 + r.standard_normal((M, 1)), lambda x: norm.logpdf(x[:, 0], 4), M, rng)
+    weighted.append(np.exp(log_z) * (w @ (x[:, 0] &gt; 4)))
+print(<span class="s">f&quot;exact                      {exact:.3e}&quot;</span>)
+print(<span class="s">f&quot;plain Monte Carlo          typical error {rms(np.array(plain) - exact) / exact:6.0%}   ({np.mean(np.array(plain) == 0):.0%} of runs saw no event at all)&quot;</span>)
+print(<span class="s">f&quot;importance sampling        typical error {rms(np.array(weighted) - exact) / exact:6.1%}   (same 10,000 draws, centred on 4)&quot;</span>)</code></pre>
+<pre class='out'>exact                      3.167e-05
+plain Monte Carlo          typical error   179%   (72% of runs saw no event at all)
+importance sampling        typical error   2.0%   (same 10,000 draws, centred on 4)</pre>
+<h2>A density as a pile of weighted spikes</h2>
+<p>The weighted draws are more than a way to compute one integral. They <em>are</em> an approximation of the target,</p>
+<p>$$p(x)\approx\sum_i w_i\,\delta(x-x_i),\qquad w_i\propto\frac{p(x_i)}{q(x_i)},\qquad \sum_i w_i=1$$</p>
+<p>Normalising the weights means the target is needed only up to a constant, which is exactly the situation with a posterior. The
+<strong>effective sample size</strong> $1/\sum w_i^2$ says how many equally weighted draws the set is worth.</p>
+<pre class='code'><code>target = lambda x: np.log(5.0 * (0.7 * norm.pdf(x[:, 0], -2, 0.6) + 0.3 * norm.pdf(x[:, 0], 3, 0.9)))   <span class="c"># the factor 5 is &quot;unknown&quot;</span>
+x, w, log_z = pt.importance_sample(target, lambda M, r: 3 * r.standard_normal((M, 1)), lambda x: norm.logpdf(x[:, 0], 0, 3), 2000, rng)
+grid = np.linspace(-6, 7, 600)
+true = 0.7 * norm.pdf(grid, -2, 0.6) + 0.3 * norm.pdf(grid, 3, 0.9)
+fig, ax = plt.subplots()
+show = slice(0, 300)
+ax.vlines(x[show, 0], 0, w[show] / w.max() * 0.25, color=ps.DATA, lw=0.8, label=<span class="s">&quot;weighted draws (300 of 2,000)&quot;</span>)
+ax.plot(grid, true, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;target&quot;</span>)
+ax.plot(grid, pt.kde(x[:, 0], w, grid, 0.2), color=ps.BLUE, label=<span class="s">&quot;kernel density estimate&quot;</span>)
+ax.set(title=<span class="s">&quot;Draws from a broad Gaussian, reweighted to a two-peaked target&quot;</span>, xlabel=<span class="s">&quot;x&quot;</span>, ylabel=<span class="s">&quot;density&quot;</span>)
+ax.legend()
+plt.show()
+print(<span class="s">f&quot;effective sample size {pt.ess(w):.0f} of 2000   estimated constant {np.exp(log_z):.2f} (true 5)   mean {w @ x[:, 0]:.2f} (true -0.50)&quot;</span>)</code></pre>
+<figure><img src="15_particle_filters-1.png" alt="Draws from a broad Gaussian, reweighted to a two-peaked target" loading="lazy"></figure>
+<pre class='out'>effective sample size 791 of 2000   estimated constant 5.10 (true 5)   mean -0.41 (true -0.50)</pre>
+<p>A kernel density estimate replaces each spike with a small bump so that the cloud can be drawn, or sampled from, as a smooth
+density. Its bandwidth matters: too wide and the two peaks merge.</p>
+<h2>Doing it sequentially, and why the weights collapse</h2>
+<p>In tracking, the target is the posterior of the whole path, and it grows by one state every step. Extend each particle with a
+draw from an importance density $q(x_k|x_{k-1},y_k)$ and multiply its weight:</p>
+<p>$$w_k\;\propto\;w_{k-1}\,\frac{p(y_k|x_k)\;p(x_k|x_{k-1})}{q(x_k|x_{k-1},y_k)}$$</p>
+<p>That recursion is the whole of sequential importance sampling. It fails within a few steps, because weights that multiply
+spread without limit until one particle holds everything. Resampling cures it: copy the heavy particles, drop the light ones,
+and reset the weights.</p>
+<pre class='code'><code>A, Qs, Rs = 0.9, 0.5, 0.1
+F, H, Q, R = np.array([[A]]), np.array([[1.0]]), np.array([[Qs]]), np.array([[Rs]])
+P0 = Q / (1 - A**2)
+f, h = (lambda x: A * x), (lambda x: x)
+prior = lambda M, r: r.standard_normal((M, 1)) * np.sqrt(P0[0, 0])
+xs, ys = kal.simulate(F, H, Q, R, [0.5], 50, rng=rng)
+exact = kal.kf(ys, F, H, Q, R, [0.0], P0)
+sis = pt.sir(ys, f, h, Q, R, prior, M=1000, ess_min=0.0, rng=rng)
+sirf = pt.sir(ys, f, h, Q, R, prior, M=1000, ess_min=0.5, rng=rng)
+fig, ax = plt.subplots()
+ax.semilogy(sis.extra[<span class="s">&quot;ess&quot;</span>], color=ps.ORANGE, label=<span class="s">&quot;no resampling&quot;</span>)
+ax.semilogy(sirf.extra[<span class="s">&quot;ess&quot;</span>], color=ps.BLUE, label=<span class="s">&quot;resample when below half&quot;</span>)
+ax.set(title=<span class="s">&quot;Effective sample size of 1,000 particles&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, ylabel=<span class="s">&quot;effective particles&quot;</span>, ylim=(0.8, 1500))
+ax.legend()
+plt.show()
+print(<span class="s">f&quot;error against the exact (Kalman) answer:  no resampling {rms(sis.x[10:] - exact.x[10:]):.3f}   with resampling {rms(sirf.x[10:] - exact.x[10:]):.3f}&quot;</span>)</code></pre>
+<figure><img src="15_particle_filters-2.png" alt="Effective sample size of 1,000 particles" loading="lazy"></figure>
+<pre class='out'>error against the exact (Kalman) answer:  no resampling 0.825   with resampling 0.016</pre>
+<h2>Four ways to resample</h2>
+<p>Every scheme keeps particle $i$ an average of $Mw_i$ times, so none adds bias. They differ in how much the number of copies
+jitters around that average, and that jitter is extra noise in the filter.</p>
+<pre class='code'><code>w = rng.dirichlet(np.ones(100))
+print(<span class="s">&quot;scheme        variance of the number of copies (summed over 100 particles)&quot;</span>)
+for scheme in (<span class="s">&quot;multinomial&quot;</span>, <span class="s">&quot;residual&quot;</span>, <span class="s">&quot;stratified&quot;</span>, <span class="s">&quot;systematic&quot;</span>):
+    counts = np.array([np.bincount(pt.resample(w, rng, scheme), minlength=100) for _ in range(5000)])
+    print(<span class="s">f&quot;{scheme:12s} {counts.var(0).sum():8.1f}      mean absolute bias {np.abs(counts.mean(0) - 100 * w).mean():.3f}&quot;</span>)</code></pre>
+<pre class='out'>scheme        variance of the number of copies (summed over 100 particles)
+multinomial      98.0      mean absolute bias 0.011
+residual         48.2      mean absolute bias 0.008
+stratified       29.6      mean absolute bias 0.006
+systematic       16.1      mean absolute bias 0.004</pre>
+<p>Systematic resampling is the usual choice: one random number, the least jitter, and the same cost as the others.</p>
+<h2>Choosing the importance density</h2>
+<p>The bootstrap filter proposes from the dynamics, $q=p(x_k|x_{k-1})$, and never looks at $y_k$ until it is time to weigh. When
+the sensor is much more precise than the dynamics, most proposals land where the likelihood is negligible.</p>
+<p>The <strong>optimal</strong> importance density is $p(x_k|x_{k-1},y_k)$: it gives the least weight variance possible. For a linear sensor with
+Gaussian noise it is itself Gaussian, and for a nonlinear sensor it can be approximated by linearising $h$ about each particle's prediction.
+A <strong>fixed</strong> density that ignores both the past and the data is the other extreme.</p>
+<pre class='code'><code>def trial(proposal, Rv, runs=20, M=500):
+    Rm = np.array([[Rv]])
+    e, s = [], []
+    for seed in range(runs):
+        _, y = kal.simulate(F, H, Q, Rm, [0.5], 50, rng=seed)
+        ref = kal.kf(y, F, H, Q, Rm, [0.0], P0)
+        t = pt.sir(y, f, h, Q, Rm, prior, M=M, proposal=proposal, ess_min=1.0, rng=seed)
+        e.append(t.x[5:] - ref.x[5:]), s.append(t.extra[<span class="s">&quot;ess&quot;</span>][1:].mean() / M)
+    return np.mean(s), rms(e)
+
+
+print(<span class="s">&quot;sensor noise variance     importance density   effective fraction   error vs exact filter&quot;</span>)
+for Rv in (0.1, 0.001):
+    for name, q in ((<span class="s">&quot;prior&quot;</span>, <span class="s">&quot;prior&quot;</span>), (<span class="s">&quot;optimal&quot;</span>, <span class="s">&quot;linearized&quot;</span>), (<span class="s">&quot;fixed&quot;</span>, pt.fixed_proposal([0.0], P0))):
+        frac, err = trial(q, Rv)
+        print(<span class="s">f&quot;{Rv:12g} {name:&gt;24s} {frac:16.0%} {err:20.4f}&quot;</span>)</code></pre>
+<pre class='out'>sensor noise variance     importance density   effective fraction   error vs exact filter</pre>
+<pre class='out'>         0.1                    prior              38%               0.0242</pre>
+<pre class='out'>         0.1                  optimal              91%               0.0136</pre>
+<pre class='out'>         0.1                    fixed              17%               0.0351
+       0.001                    prior               5%               0.0135</pre>
+<pre class='out'>       0.001                  optimal             100%               0.0014
+       0.001                    fixed               2%               0.0229</pre>
+<p>The same idea works on the range-and-bearing tracker of tutorial 12 when the sensor is precise. Linearising $h$ about each predicted
+particle gives a proposal that is no longer optimal, only much better informed than the prior.</p>
+<pre class='code'><code>Fm, Qm = models.constant_velocity(1.0, 3.0, dims=2)
+hm, res = models.range_bearing()
+Rm = np.diag([0.5**2, 0.002**2])
+truth = np.zeros((40, 4))
+truth[0] = [100, 2, 50, 1]
+for k in range(1, 40):
+    truth[k] = Fm @ truth[k - 1] + np.linalg.cholesky(Qm) @ rng.standard_normal(4)
+ym = hm(truth) + rng.standard_normal((40, 2)) * np.sqrt(np.diag(Rm))
+start = lambda M, r: truth[0] + r.standard_normal((M, 4)) * np.array([2.0, 1, 2, 1])
+for name in (<span class="s">&quot;prior&quot;</span>, <span class="s">&quot;linearized&quot;</span>):
+    t = pt.sir(ym, lambda z: z @ Fm.T, hm, Qm, Rm, start, M=1000, proposal=name, residual=res, ess_min=1.0, rng=1)
+    print(<span class="s">f&quot;{name:11s} effective fraction {t.extra[&#x27;ess&#x27;][1:].mean() / 1000:5.1%}   position error {rms((t.x - truth)[5:, [0, 2]]):.2f} m&quot;</span>)</code></pre>
+<pre class='out'>prior       effective fraction  8.4%   position error 0.75 m
+linearized  effective fraction 36.2%   position error 0.53 m</pre>
+<h2>The auxiliary particle filter</h2>
+<p>Another way to use $y_k$ early: resample <em>before</em> moving, favouring the particles whose futures look promising. Score each
+particle, draw survivors in proportion to weight times score, propagate them, and correct the weights for whatever the score got wrong.</p>
+<p>The original recipe scores a particle by the likelihood at its predicted state, $p(y_k|f(x_{k-1}))$. That is a good guide when process
+noise is small and a misleading one when it is not, because the state will not be at its prediction. Scoring with the predictive
+likelihood $p(y_k|x_{k-1})$ allows for the process noise. Combine that score with the optimal proposal and the filter is <strong>fully adapted</strong>:
+for a linear sensor every particle ends up with the same weight.</p>
+<pre class='code'><code>def compare(Qv, runs=20, M=500):
+    Qm_, Pm = np.array([[Qv]]), np.array([[Qv / (1 - A**2)]])
+    pr = lambda M, r: r.standard_normal((M, 1)) * np.sqrt(Pm[0, 0])
+    kinds = {<span class="s">&quot;bootstrap&quot;</span>: lambda y, s: pt.sir(y, f, h, Qm_, R, pr, M=M, ess_min=1.0, rng=s),
+             <span class="s">&quot;auxiliary, score at the prediction&quot;</span>: lambda y, s: pt.auxiliary_pf(y, f, h, Qm_, R, pr, M=M, rng=s),
+             <span class="s">&quot;auxiliary, predictive score&quot;</span>: lambda y, s: pt.auxiliary_pf(y, f, h, Qm_, R, pr, M=M, lookahead=<span class="s">&quot;predictive&quot;</span>, rng=s),
+             <span class="s">&quot;fully adapted&quot;</span>: lambda y, s: pt.auxiliary_pf(y, f, h, Qm_, R, pr, M=M, lookahead=<span class="s">&quot;predictive&quot;</span>, proposal=<span class="s">&quot;linearized&quot;</span>, rng=s)}
+    for name, run in kinds.items():
+        e, s = [], []
+        for seed in range(runs):
+            _, y = kal.simulate(F, H, Qm_, R, [0.2], 50, rng=seed)
+            t = run(y, seed)
+            e.append(t.x[5:] - kal.kf(y, F, H, Qm_, R, [0.0], Pm).x[5:]), s.append(t.extra[<span class="s">&quot;ess&quot;</span>][1:].mean() / M)
+        print(<span class="s">f&quot;   {name:36s} effective fraction {np.mean(s):5.0%}   error vs exact filter {rms(e):.4f}&quot;</span>)
+
+
+for Qv, label in ((0.005, <span class="s">&quot;small process noise (0.005), sensor noise 0.1&quot;</span>), (0.5, <span class="s">&quot;large process noise (0.5), sensor noise 0.1&quot;</span>)):
+    print(label)
+    compare(Qv)</code></pre>
+<pre class='out'>small process noise (0.005), sensor noise 0.1</pre>
+<pre class='out'>   bootstrap                            effective fraction   89%   error vs exact filter 0.0071</pre>
+<pre class='out'>   auxiliary, score at the prediction   effective fraction   96%   error vs exact filter 0.0063</pre>
+<pre class='out'>   auxiliary, predictive score          effective fraction   96%   error vs exact filter 0.0062</pre>
+<pre class='out'>   fully adapted                        effective fraction  100%   error vs exact filter 0.0063
+large process noise (0.5), sensor noise 0.1
+   bootstrap                            effective fraction   38%   error vs exact filter 0.0245
+   auxiliary, score at the prediction   effective fraction   22%   error vs exact filter 0.0552</pre>
+<pre class='out'>   auxiliary, predictive score          effective fraction   39%   error vs exact filter 0.0224</pre>
+<pre class='out'>   fully adapted                        effective fraction  100%   error vs exact filter 0.0130</pre>
+<h2>What should the filter report?</h2>
+<p>The growth model of tutorial 12 measures $x^2/20$, so the sign of the state is often in doubt and the posterior has two peaks. The
+posterior mean then sits in the valley between them, at a value the state almost never takes.</p>
+<p>One alternative is the most probable <em>path</em>. Treat the particles at each step as the states of a trellis and run the Viterbi algorithm
+over them: the best path into each particle is the best path into some particle of the previous step, plus one transition.</p>
+<pre class='code'><code>fg, hg = models.growth_model()
+Qg, Rg, Pg = np.array([[10.0]]), np.array([[1.0]]), 5.0
+T = 60
+xg = [rng.normal(0, Pg**0.5)]
+for k in range(1, T):
+    xg.append(fg(xg[-1], k) + 10**0.5 * rng.standard_normal())
+xg = np.array(xg)
+yg = xg**2 / 20 + rng.standard_normal(T)
+grid = np.linspace(-35, 35, 701)
+post, grid_mean = nl.point_mass_filter(yg, fg, hg, 10.0, 1.0, grid, norm.pdf(grid, 0, Pg**0.5), timed=True)   <span class="c"># exact, for reference</span>
+pf = pt.sir(yg, fg, hg, Qg, Rg, lambda M, r: r.standard_normal((M, 1)) * Pg**0.5, M=800, timed=True, keep=True, rng=rng)
+path, _ = pt.particle_map(pf.extra[<span class="s">&quot;clouds&quot;</span>], yg, fg, hg, Qg, Rg, lambda x: norm.logpdf(x[:, 0], 0, Pg**0.5), timed=True)
+
+left = post[:, grid &lt; 0].sum(1) * (grid[1] - grid[0])
+k = int(np.argmin(np.abs(left - 0.5) + (np.abs(pf.x[:, 0]) &gt; 3)))              <span class="c"># a step where the two signs are about equally likely</span>
+X, w = pf.extra[<span class="s">&quot;clouds&quot;</span>][k]
+fig, ax = plt.subplots(1, 2, figsize=(10, 3.9), gridspec_kw=dict(width_ratios=[1, 1.5]))
+ax[0].plot(grid, post[k], color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, label=<span class="s">&quot;exact posterior&quot;</span>)
+ax[0].plot(grid, pt.kde(X[:, 0], w, grid, 0.6), color=ps.BLUE, label=<span class="s">&quot;particles, narrow kernel&quot;</span>)
+ax[0].plot(grid, pt.kde(X[:, 0], w, grid), color=ps.ORANGE, label=<span class="s">&quot;particles, default kernel&quot;</span>)
+ax[0].axvline(pf.x[k, 0], color=ps.MUTED, lw=1)
+ax[0].text(pf.x[k, 0], ax[0].get_ylim()[1] * 0.93, <span class="s">&quot; posterior mean&quot;</span>, color=ps.MUTED)
+ax[0].set(title=<span class="s">f&quot;Step {k}: two peaks&quot;</span>, xlabel=<span class="s">&quot;state&quot;</span>, ylabel=<span class="s">&quot;density&quot;</span>, xlim=(-52, 30))
+ax[0].legend(loc=<span class="s">&quot;upper left&quot;</span>, fontsize=8)
+ax[1].imshow(np.sqrt(post.T), origin=<span class="s">&quot;lower&quot;</span>, aspect=<span class="s">&quot;auto&quot;</span>, extent=(-0.5, T - 0.5, -35, 35), cmap=<span class="s">&quot;Greys&quot;</span>)
+ax[1].plot(xg, color=ps.INK, lw=1.2, label=<span class="s">&quot;truth&quot;</span>)
+ax[1].plot(pf.x[:, 0], color=ps.ORANGE, lw=1.5, label=<span class="s">&quot;posterior mean&quot;</span>)
+ax[1].plot(path[:, 0], color=ps.BLUE, lw=1.5, label=<span class="s">&quot;most probable path&quot;</span>)
+ax[1].grid(False)
+ax[1].set(title=<span class="s">&quot;Exact posterior (shading) and two summaries of it&quot;</span>, xlabel=<span class="s">&quot;step&quot;</span>, ylim=(-35, 35))
+ax[1].legend(loc=<span class="s">&quot;lower right&quot;</span>, ncol=3, fontsize=8)
+plt.show()
+
+rel = lambda est: np.array([np.interp(est[i], grid, post[i]) / post[i].max() for i in range(T)])
+print(<span class="s">&quot;estimate               RMS error   steps where the estimate sits below 5% of the posterior peak&quot;</span>)
+for name, est in ((<span class="s">&quot;posterior mean&quot;</span>, pf.x[:, 0]), (<span class="s">&quot;most probable path&quot;</span>, path[:, 0])):
+    print(<span class="s">f&quot;{name:20s} {rms(est - xg):10.2f} {np.mean(rel(est) &lt; 0.05):12.0%}&quot;</span>)</code></pre>
+<figure><img src="15_particle_filters-3.png" alt="Exact posterior (shading) and two summaries of it" loading="lazy"></figure>
+<pre class='out'>estimate               RMS error   steps where the estimate sits below 5% of the posterior peak
+posterior mean             4.23          18%
+most probable path         1.90           0%</pre>
+<p>The comparison is not like for like in one respect: the path uses the whole record, as any smoother does, while the mean at each
+step uses only the data so far. And by definition nothing beats the posterior mean on squared error when it is averaged over many runs.
+The point is narrower. When a decision needs a state the system could really be in, a mean taken across two peaks is the wrong summary.</p>
+<h2>Habits that save time</h2>
+<ul>
+<li>Keep weights as logarithms and subtract the maximum before exponentiating. <code>pt.normalize</code> does this.</li>
+<li>Resample only when the effective sample size is low (<code>ess_min=0.5</code>). Resampling every step throws away information for no gain.</li>
+<li>Watch <code>extra["ess"]</code> first when a filter misbehaves. A run of single-digit values means the proposal is not reaching the likelihood.</li>
+<li>If the process noise is tiny, resampled copies never separate again. Add roughening (<code>nl.particle_filter(roughen=...)</code>) or a better proposal.</li>
+<li>Check a new filter on a linear model against <code>kal.kf</code>, including <code>loglik</code>. Every filter in <code>delab.particles</code> is tested that way.</li>
+<li>Wrap angles in the residual, never in the state mean. <code>models.range_bearing</code> returns a residual that does it.</li>
+<li>Particle counts grow fast with dimension. Past five or six states, use Gaussian filters for whatever part of the model allows it.</li>
+</ul>
+<h2>Papers behind this tutorial</h2>
+<ul>
+<li>A. Doucet, S. Godsill and C. Andrieu, "On sequential Monte Carlo sampling methods for Bayesian filtering", <em>Statistics and Computing</em> 10, 2000 (the optimal importance density)</li>
+<li>M. K. Pitt and N. Shephard, "Filtering via simulation: auxiliary particle filters", <em>Journal of the American Statistical Association</em> 94(446), 1999</li>
+<li>S. Godsill, A. Doucet and M. West, "Maximum a posteriori sequence estimation using Monte Carlo particle filters", <em>Annals of the Institute of Statistical Mathematics</em> 53(1), 2001</li>
+</ul>
+<h2>Try it</h2>
+<ol>
+<li>In the rare-event example, move the proposal's centre from 4 to 6. Why does the error grow again?</li>
+<li>Use <code>ess_min=1.0</code> and then <code>0.1</code> in the degeneracy example. How does the error against the Kalman filter change?</li>
+<li>Run the fully adapted filter with 20 particles. How close does it come to the bootstrap filter with 500?</li>
+<li>Thin the clouds to every fourth particle before calling <code>pt.particle_map</code>. How much does the path change, and how much faster is it?</li>
+</ol>
+<nav class="pager"><a href="14_complex_arrays.html"><span>Previous</span>14. Complex data and sensor arrays</a><i></i></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

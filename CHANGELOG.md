@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (2026-12-26)
+
+Added
+- `delab.particles`: importance sampling, four resampling schemes, a general particle filter (`sir`) with prior, linearized (optimal
+  for a linear sensor), fixed or user-supplied importance densities, the auxiliary particle filter with two look-ahead scores and
+  full adaptation, weighted kernel density estimates, and MAP sequence estimation over particles by the Viterbi algorithm (`particle_map`).
+  The filters return an estimate of the log marginal likelihood.
+- `nonlinear.scaled_sigma_points`; `sigma_points` and `unscented_transform` take a choice of matrix square root.
+- `ekf` and `ukf` skip the update on a row of NaN, as `kf` does.
+- Tutorial 15, *Particle filters in depth*. A new section on sigma-point choices in tutorial 12.
+- `examples/imu_tracker.py` and `examples/frequency_tracker.py`.
+
 ## 0.2.0 (2026-12-25)
 
 Added
