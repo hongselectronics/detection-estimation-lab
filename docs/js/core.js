@@ -157,6 +157,22 @@
     }
     return out;
   }
-  const api = { steer, arrayCov, matInv, symEig, spatialSpectra, rng, qfunc, qinv, gauss, fft, fitEnergy, mleFrequency, crlbFrequency, cfarScale, cfar, kfAxis, rtsAxis, ufirAxis, systematic };
+  /* First steps: the g-h filter and the discrete Bayes filter. */
+  function ghFilter(z, x0, dx0, g, h) {
+    let x = x0, dx = dx0; const xs = [], dxs = [];
+    for (const zk of z) { const pred = x + dx, r = zk - pred; x = pred + g * r; dx += h * r; xs.push(x); dxs.push(dx); }
+    return { x: xs, dx: dxs };
+  }
+  function ghFromNoise(q, r) { // the gains a Kalman filter settles to for a constant-velocity model, dt = 1
+    const f = kfAxis(new Array(400).fill(0), 1, q, r), P = f[f.length - 1].P;
+    return [P[0] / r, P[1] / r];
+  }
+  function bayesUpdate(belief, lik) { let s = 0; const o = belief.map((b, i) => { const v = b * lik[i]; s += v; return v; }); return o.map(v => v / s); }
+  function bayesPredict(belief, move, kernel) { // on a loop; kernel is centred on its middle entry
+    const n = belief.length, c = Math.floor(kernel.length / 2), o = new Array(n).fill(0);
+    kernel.forEach((p, j) => { for (let i = 0; i < n; i++) o[(((i + move + j - c) % n) + n) % n] += p * belief[i]; });
+    return o;
+  }
+  const api = { ghFilter, ghFromNoise, bayesUpdate, bayesPredict, steer, arrayCov, matInv, symEig, spatialSpectra, rng, qfunc, qinv, gauss, fft, fitEnergy, mleFrequency, crlbFrequency, cfarScale, cfar, kfAxis, rtsAxis, ufirAxis, systematic };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.Core = api;
 })(this);

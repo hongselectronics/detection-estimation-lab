@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here 1. Two numbers that make a filter</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
+<main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/00a_gh_filter.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/00a_gh_filter.py">Source on GitHub</a></p>
+<h1>Start here 1. Two numbers that make a filter</h1>
+<p>A weather balloon climbs at about 5 metres a second. Its GPS reports altitude once a second, give or take 15 metres. Where is the balloon?</p>
+<p>You have two sources of information and neither is good enough alone. The <strong>measurement</strong> is right on average but jumps about.
+The <strong>prediction</strong>, the last altitude plus 5 metres, is smooth but drifts if the climb rate is not quite what you assumed. Every filter
+in this lab is a way of blending those two. This tutorial builds the simplest one that works.</p>
+<p>Nothing is assumed beyond a little Python. The five Start-here tutorials follow the path that Roger Labbe's free book
+<em>Kalman and Bayesian Filters in Python</em> made familiar (blend, then beliefs, then Gaussians), told with their own example and code,
+and they lead into the rest of this lab.</p>
+<p><strong>Read alongside:</strong> Labbe, <em>Kalman and Bayesian Filters in Python</em>, ch. 1</p>
+<pre class='code'><code>import numpy as np
+from delab import basics as bs, models
+from delab import plotstyle as ps
+
+plt = ps.use()
+rms = lambda e: float(np.sqrt(np.mean(np.square(e))))
+alt, rate, z = models.balloon_flight(n=120, rate=5.0, sigma=15.0, rng=1)
+t = np.arange(120)</code></pre>
+<h2>Two bad answers</h2>
+<p>Believe only the sensor, or believe only the model. For the model we guess a climb rate of 4 m/s, because nobody knows it exactly.</p>
+<pre class='code'><code>model_only = alt[0] + 4.0 * t
+fig, ax = plt.subplots()
+ax.plot(t, z - alt, <span class="s">&quot;.&quot;</span>, color=ps.DATA, label=<span class="s">&quot;sensor only&quot;</span>)
+ax.plot(t, model_only - alt, color=ps.ORANGE, label=<span class="s">&quot;model only, climb rate guessed as 4 m/s&quot;</span>)
+ax.axhline(0, color=ps.INK, lw=1)
+ax.set(title=<span class="s">&quot;Error of each answer&quot;</span>, xlabel=<span class="s">&quot;seconds&quot;</span>, ylabel=<span class="s">&quot;metres&quot;</span>)
+ax.legend()
+plt.show()
+print(<span class="s">f&quot;sensor only: typical error {rms(z - alt):.1f} m, and it never improves&quot;</span>)
+print(<span class="s">f&quot;model only:  {abs(model_only[-1] - alt[-1]):.0f} m off after two minutes, and still growing&quot;</span>)</code></pre>
+<figure><img src="00a_gh_filter-1.png" alt="Error of each answer" loading="lazy"></figure>
+<pre class='out'>sensor only: typical error 13.5 m, and it never improves
+model only:  119 m off after two minutes, and still growing</pre>
+<h2>Blend them</h2>
+<p>Make a prediction, see how wrong it was, and move part of the way toward the measurement:</p>
+<p>$$\text{estimate} = \text{prediction} + g\,(\text{measurement} - \text{prediction})$$</p>
+<p>The bracket is the <strong>residual</strong>, the surprise in the new reading. With $g=0$ you ignore the sensor and with $g=1$ you ignore the model.</p>
+<pre class='code'><code>g, x, est = 0.2, z[0], []
+for zk in z:
+    prediction = x + 4.0                    <span class="c"># last estimate plus the guessed climb</span>
+    x = prediction + g * (zk - prediction)
+    est.append(x)
+est = np.array(est)
+print(<span class="s">f&quot;blend with g = 0.2: typical error {rms(est[20:] - alt[20:]):.1f} m, average error {np.mean(est[20:] - alt[20:]):+.1f} m&quot;</span>)</code></pre>
+<pre class='out'>blend with g = 0.2: typical error 6.8 m, average error -5.8 m</pre>
+<p>Much less jumpy than the sensor, but it sits several metres low the whole time. The guessed climb rate is 1 m/s short, so every
+prediction starts 1 m behind, and with $g=0.2$ the filter makes up only a fifth of the gap each second. It never catches up.</p>
+<h2>Let the surprises fix the rate too</h2>
+<p>A prediction that is low again and again is saying something: the climb rate is too small. Use the same residual to nudge the rate,</p>
+<p>$$\text{rate} \leftarrow \text{rate} + h\,\frac{\text{residual}}{\Delta t}$$</p>
+<p>and that is the whole <strong>g-h filter</strong>. <code>bs.gh_filter</code> is the dozen lines you would write yourself.</p>
+<pre class='code'><code>x, dx, _ = bs.gh_filter(z, z[0], 4.0, g=0.2, h=0.02)
+fig, ax = plt.subplots(1, 2, figsize=(9.8, 3.6))
+ax[0].plot(t, z - alt, <span class="s">&quot;.&quot;</span>, color=ps.DATA, label=<span class="s">&quot;sensor&quot;</span>)
+ax[0].plot(t, x - alt, color=ps.BLUE, label=<span class="s">&quot;g-h filter&quot;</span>)
+ax[0].axhline(0, color=ps.INK, lw=1)
+ax[0].set(title=<span class="s">&quot;Altitude error&quot;</span>, xlabel=<span class="s">&quot;seconds&quot;</span>, ylabel=<span class="s">&quot;metres&quot;</span>)
+ax[0].legend()
+ax[1].plot(t, rate, color=ps.INK, lw=1.2, label=<span class="s">&quot;true climb rate&quot;</span>)
+ax[1].plot(t, dx, color=ps.BLUE, label=<span class="s">&quot;filter&#x27;s estimate&quot;</span>)
+ax[1].set(title=<span class="s">&quot;Climb rate, which no sensor measures&quot;</span>, xlabel=<span class="s">&quot;seconds&quot;</span>, ylabel=<span class="s">&quot;m/s&quot;</span>, ylim=(0, 10))
+ax[1].legend()
+plt.show()
+print(<span class="s">f&quot;g-h filter: typical error {rms(x[20:] - alt[20:]):.1f} m, average error {np.mean(x[20:] - alt[20:]):+.1f} m&quot;</span>)</code></pre>
+<figure><img src="00a_gh_filter-2.png" alt="Altitude error. Climb rate, which no sensor measures" loading="lazy"></figure>
+<pre class='out'>g-h filter: typical error 4.6 m, average error -1.9 m</pre>
+<p>The filter has worked out the climb rate from altitude readings alone. Estimating something you cannot measure, through its effect on
+something you can, is the most useful trick in this subject. Tutorial 4 returns to it.</p>
+<h2>What the two numbers do</h2>
+<p>Small values trust the model: they smooth heavily and are slow to shake off an error. Large values chase the sensor.</p>
+<pre class='code'><code>settings = {<span class="s">&quot;cautious (g 0.05, h 0.002)&quot;</span>: (0.05, 0.002), <span class="s">&quot;moderate (g 0.2, h 0.02)&quot;</span>: (0.2, 0.02), <span class="s">&quot;eager (g 0.8, h 0.5)&quot;</span>: (0.8, 0.5)}
+print(<span class="s">&quot;setting                        typical error in steady climb&quot;</span>)
+for name, (g, h) in settings.items():
+    print(<span class="s">f&quot;{name:30s} {rms(bs.gh_filter(z, z[0], 5.0, g, h)[0][20:] - alt[20:]):6.1f} m&quot;</span>)</code></pre>
+<pre class='out'>setting                        typical error in steady climb
+cautious (g 0.05, h 0.002)        3.3 m
+moderate (g 0.2, h 0.02)          4.5 m
+eager (g 0.8, h 0.5)             10.8 m</pre>
+<p>The middle setting does best on this steady climb. But the best setting depends on what the balloon does next, and balloons burst.</p>
+<pre class='code'><code>alt2, rate2, z2 = models.balloon_flight(n=120, rate=5.0, sigma=15.0, burst=70, rng=1)
+fig, ax = plt.subplots()
+ax.plot(t, z2, <span class="s">&quot;.&quot;</span>, color=ps.DATA, label=<span class="s">&quot;sensor&quot;</span>)
+ax.plot(t, alt2, color=ps.INK, lw=1.2, label=<span class="s">&quot;truth&quot;</span>)
+print(<span class="s">&quot;setting                        steady climb    20 s after the burst&quot;</span>)
+for (name, (g, h)), c in zip(settings.items(), (ps.ORANGE, ps.BLUE, ps.AQUA)):
+    e = bs.gh_filter(z2, z2[0], 5.0, g, h)[0] - alt2
+    ax.plot(t, e + alt2, color=c, label=name)
+    print(<span class="s">f&quot;{name:30s} {rms(e[20:70]):6.1f} m {rms(e[70:90]):16.1f} m&quot;</span>)
+ax.set(title=<span class="s">&quot;The balloon bursts at 70 s&quot;</span>, xlabel=<span class="s">&quot;seconds&quot;</span>, ylabel=<span class="s">&quot;altitude (m)&quot;</span>, xlim=(50, 120), ylim=(900, 1500))
+ax.legend()
+plt.show()</code></pre>
+<pre class='out'>setting                        steady climb    20 s after the burst
+cautious (g 0.05, h 0.002)        4.2 m            141.2 m
+moderate (g 0.2, h 0.02)          4.5 m             35.6 m
+eager (g 0.8, h 0.5)             11.1 m             10.8 m</pre>
+<figure><img src="00a_gh_filter-3.png" alt="The balloon bursts at 70 s" loading="lazy"></figure>
+<p>No setting wins both columns. Gains that smooth well react slowly, and gains that react quickly pass the noise through. Choosing
+$g$ and $h$ by hand means deciding in advance how much the world will surprise you.</p>
+<h2>Where good numbers come from</h2>
+<p>If you can say how noisy the sensor is and how unsteady the climb is, the best gains follow from those two facts. Working them out
+is exactly what a Kalman filter does. <code>bs.gh_from_noise</code> returns the values it settles on.</p>
+<pre class='code'><code>print(<span class="s">&quot;unsteadiness of the climb      g       h      (sensor noise 15 m)&quot;</span>)
+for q, label in ((0.001, <span class="s">&quot;very steady&quot;</span>), (0.1, <span class="s">&quot;some gusts&quot;</span>), (10.0, <span class="s">&quot;violent&quot;</span>)):
+    g, h = bs.gh_from_noise(q, 15.0**2)
+    print(<span class="s">f&quot;{label:24s} {g:8.3f} {h:7.4f}&quot;</span>)</code></pre>
+<pre class='out'>unsteadiness of the climb      g       h      (sensor noise 15 m)
+very steady                 0.063  0.0020
+some gusts                  0.186  0.0190
+violent                     0.478  0.1524</pre>
+<h3>Exercise: a bad first guess</h3>
+<p>Start the filter 500 m too high with a climb rate of zero. After how long does each setting stay within 40 m of the truth? Does it
+overshoot? Try it before reading on.</p><details><summary>Show the answer</summary>
+<pre class='code'><code>print(<span class="s">&quot;setting                        within 40 m for good after    largest overshoot below the truth&quot;</span>)
+for name, (g, h) in settings.items():
+    e = bs.gh_filter(z, alt[0] + 500, 0.0, g, h)[0] - alt
+    late = np.flatnonzero(np.abs(e) &gt; 40)
+    print(<span class="s">f&quot;{name:30s} {late[-1] + 1 if len(late) else 0:14d} s {max(0.0, -e.min()):28.0f} m&quot;</span>)</code></pre>
+<pre class='out'>setting                        within 40 m for good after    largest overshoot below the truth
+cautious (g 0.05, h 0.002)                 90 s                          168 m
+moderate (g 0.2, h 0.02)                   27 s                           99 m
+eager (g 0.8, h 0.5)                        4 s                           42 m</pre>
+<p>The eager filter is back within a few seconds. The others take far longer and swing well past the truth on the way, because the
+500 m of surprise was also fed into the rate estimate and has to be worked back out. A Kalman filter avoids this by starting
+with large gains, since it knows its first guess is poor, and lowering them as it grows confident.</p></details><h2>Next</h2>
+<p>The g-h filter carries one number for each quantity and has no idea how sure it is. The next tutorial keeps a whole distribution
+of belief, which is what makes that kind of self-adjustment possible.</p>
+<nav class="pager"><i></i><a href="00b_discrete_bayes.html"><span>Next</span>Start here 2. Beliefs you can count</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

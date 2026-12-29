@@ -129,9 +129,9 @@ for Rv in (0.1, 0.001):
         print(<span class="s">f&quot;{Rv:12g} {name:&gt;24s} {frac:16.0%} {err:20.4f}&quot;</span>)</code></pre>
 <pre class='out'>sensor noise variance     importance density   effective fraction   error vs exact filter</pre>
 <pre class='out'>         0.1                    prior              38%               0.0242</pre>
-<pre class='out'>         0.1                  optimal              91%               0.0136</pre>
-<pre class='out'>         0.1                    fixed              17%               0.0351
-       0.001                    prior               5%               0.0135</pre>
+<pre class='out'>         0.1                  optimal              91%               0.0136
+         0.1                    fixed              17%               0.0351</pre>
+<pre class='out'>       0.001                    prior               5%               0.0135</pre>
 <pre class='out'>       0.001                  optimal             100%               0.0014
        0.001                    fixed               2%               0.0229</pre>
 <p>The same idea works on the range-and-bearing tracker of tutorial 12 when the sensor is precise. Linearising $h$ about each predicted
@@ -148,8 +148,8 @@ start = lambda M, r: truth[0] + r.standard_normal((M, 4)) * np.array([2.0, 1, 2,
 for name in (<span class="s">&quot;prior&quot;</span>, <span class="s">&quot;linearized&quot;</span>):
     t = pt.sir(ym, lambda z: z @ Fm.T, hm, Qm, Rm, start, M=1000, proposal=name, residual=res, ess_min=1.0, rng=1)
     print(<span class="s">f&quot;{name:11s} effective fraction {t.extra[&#x27;ess&#x27;][1:].mean() / 1000:5.1%}   position error {rms((t.x - truth)[5:, [0, 2]]):.2f} m&quot;</span>)</code></pre>
-<pre class='out'>prior       effective fraction  8.4%   position error 0.75 m
-linearized  effective fraction 36.2%   position error 0.53 m</pre>
+<pre class='out'>prior       effective fraction  8.4%   position error 0.75 m</pre>
+<pre class='out'>linearized  effective fraction 36.2%   position error 0.53 m</pre>
 <h2>The auxiliary particle filter</h2>
 <p>Another way to use $y_k$ early: resample <em>before</em> moving, favouring the particles whose futures look promising. Score each
 particle, draw survivors in proportion to weight times score, propagate them, and correct the weights for whatever the score got wrong.</p>
@@ -176,8 +176,8 @@ for a linear sensor every particle ends up with the same weight.</p>
 for Qv, label in ((0.005, <span class="s">&quot;small process noise (0.005), sensor noise 0.1&quot;</span>), (0.5, <span class="s">&quot;large process noise (0.5), sensor noise 0.1&quot;</span>)):
     print(label)
     compare(Qv)</code></pre>
-<pre class='out'>small process noise (0.005), sensor noise 0.1</pre>
-<pre class='out'>   bootstrap                            effective fraction   89%   error vs exact filter 0.0071</pre>
+<pre class='out'>small process noise (0.005), sensor noise 0.1
+   bootstrap                            effective fraction   89%   error vs exact filter 0.0071</pre>
 <pre class='out'>   auxiliary, score at the prediction   effective fraction   96%   error vs exact filter 0.0063</pre>
 <pre class='out'>   auxiliary, predictive score          effective fraction   96%   error vs exact filter 0.0062</pre>
 <pre class='out'>   fully adapted                        effective fraction  100%   error vs exact filter 0.0063

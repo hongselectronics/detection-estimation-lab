@@ -27,9 +27,15 @@ class Track:
 
     @property
     def nis(self):
-        """Normalised innovation squared for each step; chi-square(m) if the filter is consistent."""
-        return np.array([e @ np.linalg.solve(S, e) if np.all(np.isfinite(e)) else np.nan
-                         for e, S in zip(self.innov, self.S)])
+        """Normalised innovation squared for each step; chi-square(m) if the filter is consistent.
+
+        Where part of a measurement was missing, only the components that arrived are counted.
+        """
+        out = []
+        for e, S in zip(self.innov, self.S):
+            ok = np.isfinite(e)
+            out.append(e[ok] @ np.linalg.solve(S[np.ix_(ok, ok)], e[ok]) if ok.any() else np.nan)
+        return np.array(out)
 
 
 def _prep(y, *mats):
@@ -58,17 +64,23 @@ def simulate(F, H, Q, R, x0, T, B=None, u=None, rng=None):
     return x, x @ H.T + rng.standard_normal((T, m)) @ Lr.T
 
 
-def kf(y, F, H, Q, R, x0, P0, B=None, u=None, fading=1.0):
+def kf(y, F, H, Q, R, x0, P0, B=None, u=None, fading=1.0, gate=None):
     """Kalman filter with a Joseph-form update.
 
-    ``fading`` > 1 inflates the predicted covariance (alpha^2 F P F' + Q) so that old data are
-    forgotten, trading noise for tolerance of model error.
+    fading  > 1 inflates the predicted covariance (alpha^2 F P F' + Q) so that old data are
+            forgotten, trading noise for tolerance of model error.
+    gate    probability, such as 0.999. A measurement whose normalised innovation squared lies
+            beyond that chi-square quantile is treated as an outlier and skipped. The flags are
+            returned in ``extra["rejected"]``.
+
+    NaN marks missing data. If only some components of a measurement are NaN the others are still
+    used, which is how sensors with different rates are fused.
     """
     y, F, H, Q, R = _prep(y, F, H, Q, R)
     T, m, n = len(y), y.shape[1], len(F)
     x, P = np.array(x0, float), np.atleast_2d(np.array(P0, float))
     o = Track(np.zeros((T, n)), np.zeros((T, n, n)), np.zeros((T, n)), np.zeros((T, n, n)),
-              np.full((T, m), np.nan), np.zeros((T, m, m)), np.zeros((T, n, m)))
+              np.full((T, m), np.nan), np.zeros((T, m, m)), np.zeros((T, n, m)), extra=dict(rejected=np.zeros(T, bool)))
     I = np.eye(n)
     for k in range(T):
         if k:
@@ -77,16 +89,22 @@ def kf(y, F, H, Q, R, x0, P0, B=None, u=None, fading=1.0):
                 x = x + np.atleast_2d(B) @ np.atleast_1d(u[k - 1])
             P = fading**2 * F @ P @ F.T + Q
         o.x_pred[k], o.P_pred[k] = x, P
-        S = H @ P @ H.T + R
-        o.S[k] = S
-        if np.all(np.isfinite(y[k])):
-            K = np.linalg.solve(S, H @ P).T
-            e = y[k] - H @ x
-            x = x + K @ e
-            A = I - K @ H
-            P = A @ P @ A.T + K @ R @ K.T
-            o.innov[k], o.K[k] = e, K
-            o.loglik -= 0.5 * (e @ np.linalg.solve(S, e) + np.linalg.slogdet(2 * np.pi * S)[1])
+        o.S[k] = H @ P @ H.T + R
+        ok = np.isfinite(y[k])
+        if ok.any():
+            Hk, Rk, Sk = H[ok], R[np.ix_(ok, ok)], o.S[k][np.ix_(ok, ok)]
+            e = y[k][ok] - Hk @ x
+            d2 = e @ np.linalg.solve(Sk, e)
+            o.innov[k][ok] = e
+            if gate is not None and d2 > chi2.ppf(gate, ok.sum()):
+                o.extra["rejected"][k] = True
+            else:
+                K = np.linalg.solve(Sk, Hk @ P).T
+                x = x + K @ e
+                A = I - K @ Hk
+                P = A @ P @ A.T + K @ Rk @ K.T
+                o.K[k][:, ok] = K
+                o.loglik -= 0.5 * (d2 + np.linalg.slogdet(2 * np.pi * Sk)[1])
         o.x[k], o.P[k] = x, P
     return o
 

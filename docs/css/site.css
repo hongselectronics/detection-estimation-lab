@@ -77,3 +77,10 @@ figure{margin:0 0 18px;background:#fff;border:1px solid var(--rule);padding:10px
 .api h3 code{font-weight:700;background:none;padding:0}
 .api .sig{font:.84rem ui-monospace,"Cascadia Mono",Consolas,monospace;color:var(--soft)}
 pre.doc{white-space:pre-wrap;background:transparent;border:0;border-left:3px solid var(--rule);padding:2px 0 2px 14px;font:inherit;font-size:.95rem;max-width:74ch}
+/* exercises with folded answers */
+details{border-left:3px solid var(--blue);padding:2px 0 2px 16px;margin:0 0 22px}
+summary{cursor:pointer;font-weight:650;padding:6px 0;width:fit-content}
+summary:hover{color:var(--blue)}
+details[open]>summary{margin-bottom:8px}
+.tutorial h3{font-size:1.15rem;margin:30px 0 8px}
+.lessons .group td{font-weight:700;font-stretch:84%;font-size:1.1rem;padding-top:26px;border-top:0;color:var(--ink)}

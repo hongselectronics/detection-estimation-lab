@@ -12,6 +12,22 @@ estimation theory, and Kalman, robust and nonlinear filtering.
 I built this to learn the material properly while reading six textbooks. [BOOKS.md](BOOKS.md) maps every chapter to
 a tutorial and a function, and says what is not covered yet.
 
+## New to filtering?
+
+Begin with the five **Start here** tutorials. They need no background beyond a little Python, use one example throughout (a weather
+balloon with a noisy GPS), and end with a filter you could put on real data. Each has an exercise with a worked answer.
+
+| | Topic | You will build |
+|---|---|---|
+| S1 | Two numbers that make a filter | the g-h filter |
+| S2 | Beliefs you can count | a discrete Bayes filter that finds a train on a loop |
+| S3 | Bell curves instead of bar charts | the one-dimensional Kalman filter |
+| S4 | Hidden variables | the full Kalman filter, estimating a climb rate nobody measures |
+| S5 | Designing a filter that survives real data | tuning by likelihood, outlier gating, sensor fusion |
+
+They follow the path that Roger Labbe's free book *Kalman and Bayesian Filters in Python* made familiar, with their own example, code and
+text, and then hand over to the full course below.
+
 ## Start
 
 ```
@@ -32,7 +48,7 @@ print(track.x[-1], track.nis.mean())
 cells. The executed versions are in `notebooks/`, and every tutorial page on the site has a link that opens its notebook in Colab,
 where the toolbox installs itself.
 
-## Tutorials
+## The full course
 
 | | Topic | Covers |
 |---|---|---|
@@ -65,7 +81,8 @@ where the toolbox installs itself.
 
 The tests compare each algorithm with theory or with a second route to the same answer. For instance, the smoother must
 equal direct conditioning of the joint Gaussian, all four alternative Kalman forms must agree, H∞ at θ = 0 must be the Kalman filter, and
-every CFAR variant must deliver its design false-alarm rate, the adaptive array detectors must hold theirs whatever the interference, and every particle filter must converge to the Kalman filter, likelihood included. The JavaScript behind the demos is tested against the Python.
+every CFAR variant must deliver its design false-alarm rate, the adaptive array detectors must hold theirs whatever the interference, and every particle filter must converge to the Kalman filter, likelihood included. The g-h filter
+with Kalman's steady-state gains must equal the Kalman filter, and the Gaussian update must equal a histogram filter on a fine grid. The JavaScript behind the demos is tested against the Python.
 
 ## Layout
 
@@ -83,6 +100,7 @@ After changing a docstring: `python tools/build_api.py`. Changes are listed in [
 ## References
 
 - S. M. Kay, *Fundamentals of Statistical Signal Processing*, Vol. I: *Estimation Theory* (1993); Vol. II: *Detection Theory* (1998)
+- R. Labbe, *Kalman and Bayesian Filters in Python* (free online; the Start-here series follows its opening chapters)
 - D. Simon, *Optimal State Estimation: Kalman, H∞, and Nonlinear Approaches* (2006)
 - Y. S. Shmaliy and S. Zhao, *Optimal and Robust State Estimation* (2022)
 - P. Setoodeh, S. Habibi and S. Haykin, *Nonlinear Filters* (2022)

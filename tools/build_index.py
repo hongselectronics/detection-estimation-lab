@@ -57,6 +57,18 @@ D.append(demo('bayes','What should you believe after N samples?','You are measur
  ro('Samples','ba-n')+ro('Weight on the data','ba-w')+ro('Posterior mean','ba-pm')+ro('Posterior σ','ba-ps'),
  ['Be stubbornly wrong: prior mean −3, spread 0.1. How many samples change your mind?','Be vague: spread 3. The posterior sits on the data almost at once.','Click the plot to move the true level.'],
  'Kay I, Ch. 10–11','05_bayesian_wiener'))
+D.append(demo('gh','Two numbers that make a filter','A balloon climbs at 5 metres a second and its GPS is noisy. The filter predicts, compares, and moves a fraction g of the way toward each reading, correcting its climb rate by a fraction h.',
+ [('Altitude error',key('data','GPS readings','dot')+key('blue','filter')+key('ink','burst'),'gh-a','','Error of the raw readings and of the g-h filter over time')],
+ sl('gh-g','g: trust in each reading',0.02,1,0.01,0.2)+sl('gh-rate','h: how fast the rate adapts',-3,-0.3,0.05,-1.7)+sl('gh-n','Sensor noise',5,40,1,15)+sl('gh-q','Or let Kalman choose: unsteadiness',-3,1.5,0.1,-1)+'<label class="ctl"><span>Flight</span><select id="gh-s"><option value="0">Steady climb</option><option value="1">Bursts at 70 s</option></select></label><button id="gh-new">New noise</button>',
+ ro('Raw GPS error','gh-e0')+ro('Filter, steady climb','gh-e1')+ro('Filter, 20 s after the burst','gh-e2'),
+ ['Turn g and h down and the line smooths out. Turn them up and it chases the dots.','Switch to the flight that bursts. Small gains that worked so well now leave the filter far behind.','Move the unsteadiness slider. It sets g and h to the values a Kalman filter would compute from the two noise levels.'],
+ 'Labbe, ch. 1','00a_gh_filter'))
+D.append(demo('train','Where is the train?','A train runs round a loop of 24 sections. Its only sensor says whether it is in a tunnel, and is sometimes wrong. The bars are the filter’s belief about where the train is.',
+ [('Belief in each track section',key('blue','belief')+key('ink','tunnel')+key('orange','the train, if revealed','dot'),'tr-a','','Bar chart of the belief over 24 track sections')],
+ '<button id="tr-step">Step</button><button id="tr-play">Pause</button><button id="tr-show">Reveal the train</button><button id="tr-new">New train</button>'+sl('tr-p','Sensor is right',50,100,1,90)+sl('tr-k','Odometer slips',0,40,2,10),
+ ro('Tick','tr-t')+ro('Sensor says','tr-s')+ro('Best guess','tr-b')+ro('Belief within one section of the train','tr-n'),
+ ['Watch a new train. The belief starts flat, splits into a few candidates, and settles as the pattern of tunnels rules the others out.','Reveal the train and look for readings marked wrong. One lie dents the belief and the next readings repair it.','Set the sensor to 50%. It now says nothing, and the belief melts back to flat.'],
+ 'Labbe, ch. 2','00b_discrete_bayes'))
 D.append(demo('kalman','Draw a path and track it','Draw anywhere in the frame. Noisy fixes appear along your path, and a constant-velocity Kalman filter tries to follow them.',
  [('Your path',key('ink','path')+key('data','fixes','dot')+key('blue','filter, with 2σ circles')+key('orange','smoother'),'ka-a','class="draw"','Drawing area showing path, noisy measurements and Kalman filter track')],
  sl('ka-r','Measurement noise σ',1,40,1,12)+sl('ka-q','Assumed agility q',-3,3,.1,.9)+'<label class="ctl"><span>Smoother</span><select id="ka-sm"><option value="0">Hidden</option><option value="1">Shown</option></select></label><button id="ka-new">New noise</button><button id="ka-reset">Example path</button>',
@@ -75,6 +87,11 @@ D.append(demo('particles','Lost robot, a few thousand guesses','The robot knows 
  ro('Position error','pa-e')+ro('Effective guesses','pa-ess')+ro('Beacons on','pa-b'),
  ['Start with one beacon and watch the ring break up as the robot turns.','Two beacons leave a mirror-image ambiguity. When does it resolve?','Kidnap the robot. Only the few guesses that are re-scattered every step can find it again, so recovery takes a while with few particles.'],
  'Simon, Ch. 15. Setoodeh et al., Ch. 6','12_nonlinear_filters'))
+intro=[('Two numbers that make a filter','The g-h filter: blending a prediction with a measurement','Labbe ch. 1'),
+('Beliefs you can count','The discrete Bayes filter','Labbe ch. 2'),
+('Bell curves instead of bar charts','Gaussians and the one-dimensional Kalman filter','Labbe ch. 3–4'),
+('Hidden variables','Covariance, correlation and the full Kalman filter','Labbe ch. 5–6'),
+('Designing a filter that survives real data','Tuning by likelihood, model order, outliers, sensor fusion','Labbe ch. 7–8')]
 les=[('Random signals','AR processes, spectra, autocorrelation','Kay I App. 1; Kay II Ch. 2; Simon Ch. 2'),
 ('The Cramér-Rao bound','Fisher information, threshold effect, bias','Kay I Ch. 2–3, 5'),
 ('Linear models and least squares','BLUE, weighting, recursion, forgetting','Kay I Ch. 4, 6, 8; Simon Ch. 3'),
@@ -90,8 +107,13 @@ les=[('Random signals','AR processes, spectra, autocorrelation','Kay I App. 1; K
 ('Feedback','Observers, LQR, LQG, disturbance rejection','Wang & Guan Ch. 1, 3–5, 7'),
 ('Complex data and arrays','IQ tones, unknown phase, beamforming, MUSIC, adaptive detection','Kay I Ch. 15; Kay II Ch. 13'),
 ('Particle filters in depth','Importance sampling, resampling, proposal densities, auxiliary filter, MAP paths','Simon Ch. 15; Setoodeh Ch. 6; Arulampalam et al. 2002')]
-files=sorted((R/'tutorials').glob('*.py'))
-rows=''.join(f'<tr><td>{i+1}</td><td><a href="tutorials/{f.stem}.html">{html.escape(a)}</a><br><span style="font-weight:400;color:var(--soft)">{html.escape(b)}</span></td><td>{html.escape(c)}</td></tr>' for i,(f,(a,b,c)) in enumerate(zip(files,les)))
+files=sorted((R/'tutorials').glob('[0-9]*.py'))
+first=[f for f in files if f.stem.startswith('00')]; rest=[f for f in files if not f.stem.startswith('00')]
+assert len(first)==len(intro) and len(rest)==len(les), "update the tutorial lists in tools/build_index.py"
+row=lambda n,f,a,b,c: f'<tr><td>{n}</td><td><a href="tutorials/{f.stem}.html">{html.escape(a)}</a><br><span style="font-weight:400;color:var(--soft)">{html.escape(b)}</span></td><td>{html.escape(c)}</td></tr>'
+group=lambda t: f'<tr class="group"><td colspan="3">{t}</td></tr>'
+rows=group('Start here: no background needed')+''.join(row(f'S{i+1}',f,*x) for i,(f,x) in enumerate(zip(first,intro)))
+rows+=group('The full course')+''.join(row(i+1,f,*x) for i,(f,x) in enumerate(zip(rest,les)))
 page=f'''<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -106,7 +128,8 @@ page=f'''<!DOCTYPE html>
 <nav><a href="#demos">Demos</a><a href="#tutorials">Tutorials</a><a href="#toolbox">Toolbox</a><a href="api.html">API</a></nav></header>
 <main>
 <h1>Is it signal, or is it noise?</h1>
-<p class="lede">Nine experiments to run in your browser, fifteen tutorials, and the Python toolbox behind them.</p>
+<p class="lede">Eleven experiments to run in your browser, twenty tutorials, and the Python toolbox behind them.</p>
+<p class="links" style="margin:-10px 0 34px">New to filtering? <a href="tutorials/00a_gh_filter.html">Start here</a><a href="#gh">Try the simplest filter</a><a href="#train">Find the train</a></p>
 <div id="demos">
 {chr(10).join(D)}
 </div>

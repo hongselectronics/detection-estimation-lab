@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (2026-12-28)
+
+Added
+- **Start here**: five introductory tutorials (g-h filter, discrete Bayes filter, one-dimensional Kalman filter, hidden variables,
+  filter design), each with an exercise and a worked answer that folds away on the web page.
+- `delab.basics`: `gh_filter`, `gh_from_noise`, `bayes_update`, `bayes_predict`, `gaussian_multiply`, `gaussian_add`, `kalman_1d`,
+  `covariance_ellipse`.
+- `kalman.kf`: `gate=` rejects outliers by a chi-square test on the innovation; measurements with some components missing are used
+  as far as they go, which fuses sensors of different rates.
+- `models.kinematic` (constant position, velocity or acceleration; continuous or piecewise noise) and `models.balloon_flight`.
+- Site: two beginner demos (the g-h filter, and finding a train with a discrete Bayes filter); the tutorial list is grouped into
+  Start here and the full course.
+- `BOOKS.md` maps Labbe's chapters and Simon's MATLAB examples to this repo.
+
+Changed
+- `Track.nis` counts only the measurement components that arrived.
+
 ## 0.3.0 (2026-12-26)
 
 Added

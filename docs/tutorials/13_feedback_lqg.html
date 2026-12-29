@@ -76,8 +76,8 @@ print(<span class="s">&quot;regulating to zero, 20 runs            position RMS 
 for name, gain in designs.items():
     r = [ctl.simulate_loop(F, G, H, K, gain, 0.0, 1000, Q=Qn, R=Rn, rng=s) for s in range(20)]
     print(<span class="s">f&quot;  {name:24s} {np.sqrt(np.mean([(a[&#x27;x&#x27;][200:,0])**2 for a in r])):18.4f} {np.sqrt(np.mean([a[&#x27;u&#x27;][200:]**2 for a in r])):16.4f}&quot;</span>)</code></pre>
-<pre class='out'>regulating to zero, 20 runs            position RMS     actuator RMS
-  slow observer (0.95)                 0.0131           0.0112</pre>
+<pre class='out'>regulating to zero, 20 runs            position RMS     actuator RMS</pre>
+<pre class='out'>  slow observer (0.95)                 0.0131           0.0112</pre>
 <pre class='out'>  fast observer (0.2)                  0.0048           0.4619
   Kalman gain (LQG)                    0.0071           0.0301</pre>
 <p>The fast observer holds position slightly tighter but works the actuator far harder to do it. The Kalman gain gives most of the accuracy at a fraction of the effort.</p>
