@@ -2,6 +2,22 @@
 
 Where each chapter is covered. "Not yet" means exactly that.
 
+## Labbe, *Kalman and Bayesian Filters in Python* (free online book)
+
+| Chapters | Tutorial | Code |
+|---|---|---|
+| 1: g-h filter | S1 | `basics.gh_filter`, `gh_from_noise` |
+| 2: discrete Bayes filter | S2 | `bayes_update`, `bayes_predict` |
+| 3–4: Gaussians, one-dimensional Kalman filter | S3 | `gaussian_multiply`, `gaussian_add`, `kalman_1d` |
+| 5–6: multivariate Gaussians and Kalman filter | S4 | `covariance_ellipse`, `kalman.kf` |
+| 7: Kalman filter math, process noise design | S5, 9 | `models.kinematic`, `control.discretize_noise` |
+| 8: designing filters (order, bad data, fusion, performance) | S5 | `kf(gate=...)`, partial measurements, `Track.nis` (control inputs: `kf(B=, u=)`, no worked example yet) |
+| 9–11: nonlinear filtering, UKF, EKF | 12 | `ekf`, `ukf`, `scaled_sigma_points` (robot localisation with landmarks: not yet) |
+| 12: particle filters | 12, 15 | `particles` module |
+| 13: smoothing | 9 | `rts`, `fixed_lag` |
+| 14: adaptive filtering | 10, 11 | `kf(fading=...)`, `imm` (adjustable process noise from the innovations: not yet) |
+| Appendices: H∞, ensemble Kalman, least squares | 3, 11 | `robust.hinf`, `estimation.RLS` (ensemble Kalman filter: not yet) |
+
 ## Kay, *Fundamentals of Statistical Signal Processing, Vol. I: Estimation Theory* (1993)
 
 | Chapters | Tutorial | Code |
@@ -83,3 +99,33 @@ Kelly detector are standard array-processing results that Kay's Chapter 13 leads
 Tutorial 15 follows the particle-filter literature more than any one of the books: importance densities, the auxiliary particle
 filter and MAP sequence estimation by the Viterbi algorithm come from the papers listed at the end of that tutorial. The two case
 studies in `examples/` (`imu_tracker.py`, `frequency_tracker.py`) are standard exercises for a state-space tracking course.
+
+## Simon's MATLAB examples
+
+Dan Simon publishes MATLAB examples with *Optimal State Estimation*. This table says where this repo demonstrates the same idea in
+Python, written independently. "Not yet" marks the ones still to do.
+
+| Simon's example | Topic | Here |
+|---|---|---|
+| DiscreteKFEx1, DiscreteKFAlt | Kalman filter basics | S3, S4, tutorial 9 |
+| DiscreteKFEx2 | a filter with the wrong model | S5, tutorial 9 |
+| Chemical | recursive least squares | tutorial 3 |
+| ContEx | continuous-time Kalman filter | tutorial 9 |
+| FixIntSmooth, FixLagSmooth | fixed-interval and fixed-lag smoothing | tutorial 9 |
+| FixPtSmooth | fixed-point smoothing | not yet |
+| Multiple | multiple-model estimation | tutorial 11 |
+| HinfEx1a, HinfEx1b | discrete H∞ filter | tutorial 11 |
+| HinfContEx1a, HinfContEx1b | continuous H∞ filter | not yet |
+| AddHinfEx1, AddHinfEx3, AddHinfConstr, AddHinfConstrMonte | mixed, robust and constrained H∞ | not yet |
+| Colored, Correlated | coloured and correlated noise | not yet |
+| Schmidt, Reduced | consider states and reduced-order filters | not yet |
+| Robust | robust Kalman filter | not yet |
+| KalmanConstrained | state constraints | not yet |
+| UnscentedEx | unscented transform | tutorial 12 |
+| ExtendedBody, HybridBody, Hybrid2, HybridUKF, HybridSimplex | falling body with continuous dynamics: hybrid EKF, second-order EKF, UKF variants | not yet (EKF and UKF exist; this benchmark and the hybrid forms do not) |
+| MotorKalman, MotorSim | stepper motor EKF | not yet |
+| Parameter | parameter estimation with an EKF | not yet |
+| LinearSimEx1 | numerical integration | not yet |
+| ParticleEx1 | bootstrap particle filter | tutorials 12, 15 |
+| ParticleEx2, ParticleEx3 | roughening, regularised particle filter | roughening in tutorial 15's notes; regularised filter not yet |
+| ParticleEx4, ParticleEx5 | auxiliary and EKF-proposal particle filters | tutorial 15 |

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here 4. Hidden variables</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
+<main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/00d_hidden_variables.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/00d_hidden_variables.py">Source on GitHub</a></p>
+<h1>Start here 4. Hidden variables</h1>
+<p>The one-dimensional filter had to be told the climb rate. The g-h filter of tutorial 1 worked it out from altitude alone. This tutorial
+shows why that is possible, and the reason is the idea that makes Kalman filters worth the trouble: unknowns that are <strong>correlated</strong>
+share information.</p>
+<p><strong>Read alongside:</strong> Labbe, <em>Kalman and Bayesian Filters in Python</em>, ch. 5 and 6</p>
+<pre class='code'><code>import numpy as np
+from delab import basics as bs, kalman as kal, models
+from delab import plotstyle as ps
+
+plt = ps.use()
+rms = lambda e: float(np.sqrt(np.mean(np.square(e))))</code></pre>
+<h2>Belief in two dimensions</h2>
+<p>The state is now a pair, altitude and climb rate. The belief is a bell-shaped hill over that plane, described by a mean
+$\hat{\mathbf x}$ and a <strong>covariance matrix</strong></p>
+<p>$$\mathbf P=\begin{bmatrix}\sigma_{\text{alt}}^2 &amp; \sigma_{\text{alt,rate}}\\ \sigma_{\text{alt,rate}} &amp; \sigma_{\text{rate}}^2\end{bmatrix}$$</p>
+<p>The diagonal holds the two variances. The corner term says whether errors in the two tend to go together. Drawn as a contour of the hill,
+$\mathbf P$ is an ellipse: wide where you are unsure, and tilted when the two are correlated.</p>
+<h2>Prediction tilts the ellipse</h2>
+<p>Start knowing the altitude to 30 m and the climb rate to 2 m/s, with no connection between the two. Now the GPS drops out for twenty seconds.
+If the rate is really higher than you think, the balloon will be higher than you think. Your errors have become linked.</p>
+<pre class='code'><code>F, Q, H = models.kinematic(order=1, dt=1.0, q=0.05)
+mean, P = np.array([1000.0, 5.0]), np.diag([30.0**2, 2.0**2])
+m5, P5 = mean.copy(), P.copy()
+for _ in range(20):
+    m5, P5 = F @ m5, F @ P5 @ F.T + Q
+print(<span class="s">&quot;F =\n&quot;</span>, F)
+print(<span class="s">f&quot;correlation between altitude and rate errors: {P[0, 1] / np.sqrt(P[0, 0] * P[1, 1]):.2f} at the start, &quot;</span>
+      <span class="s">f&quot;{P5[0, 1] / np.sqrt(P5[0, 0] * P5[1, 1]):.2f} twenty seconds later&quot;</span>)</code></pre>
+<pre class='out'>F =
+ [[1. 1.]
+ [0. 1.]]
+correlation between altitude and rate errors: 0.00 at the start, 0.78 twenty seconds later</pre>
+<h2>A measurement of altitude then tells you about rate</h2>
+<p>The GPS comes back and reports altitude only. But along a tilted ellipse, learning that the balloon is higher than expected makes a higher climb rate
+more likely too. The update slices the ellipse and both uncertainties shrink.</p>
+<pre class='code'><code>R = np.array([[15.0**2]])
+z = 1150.0                                        <span class="c"># the reading: 50 m above the prediction</span>
+K = P5 @ H.T @ np.linalg.inv(H @ P5 @ H.T + R)
+m_new, P_new = m5 + K @ (z - H @ m5), (np.eye(2) - K @ H) @ P5
+fig, ax = plt.subplots(figsize=(8.4, 4))
+for mu, C, c, label in ((mean, P, ps.DATA, <span class="s">&quot;start&quot;</span>), (m5, P5, ps.ORANGE, <span class="s">&quot;after 20 s of prediction&quot;</span>), (m_new, P_new, ps.BLUE, <span class="s">&quot;after one altitude reading&quot;</span>)):
+    e = bs.covariance_ellipse(mu, C, nsig=2)
+    ax.plot(e[:, 0], e[:, 1], color=c, label=label)
+    ax.plot(*mu, <span class="s">&quot;o&quot;</span>, color=c)
+ax.axvline(z, color=ps.INK, ls=<span class="s">&quot;--&quot;</span>, lw=1)
+ax.set(title=<span class="s">&quot;Two-sigma ellipses of the belief&quot;</span>, xlabel=<span class="s">&quot;altitude (m)&quot;</span>, ylabel=<span class="s">&quot;climb rate (m/s)&quot;</span>, ylim=(0, 12.5))
+ax.text(z + 4, 0.5, <span class="s">&quot;GPS reading&quot;</span>, color=ps.INK)
+ax.legend(loc=<span class="s">&quot;upper left&quot;</span>, ncol=3)
+plt.show()
+print(<span class="s">f&quot;climb rate before the reading: {m5[1]:.2f} ± {np.sqrt(P5[1, 1]):.2f} m/s&quot;</span>)
+print(<span class="s">f&quot;climb rate after it:           {m_new[1]:.2f} ± {np.sqrt(P_new[1, 1]):.2f} m/s   (and no sensor measured it)&quot;</span>)</code></pre>
+<figure><img src="00d_hidden_variables-1.png" alt="Two-sigma ellipses of the belief" loading="lazy"></figure>
+<pre class='out'>climb rate before the reading: 5.00 ± 2.24 m/s
+climb rate after it:           6.57 ± 1.47 m/s   (and no sensor measured it)</pre>
+<p>The climb rate is a <strong>hidden variable</strong>: never measured, but estimated through its link to something that is.</p>
+<h2>The same two steps, with matrices</h2>
+<p>Nothing new is needed for the full Kalman filter. Predict and update are the formulas of the last tutorial with matrices in place of numbers:</p>
+<p>$$\text{predict:}\quad \hat{\mathbf x}\leftarrow\mathbf F\hat{\mathbf x},\qquad \mathbf P\leftarrow\mathbf F\mathbf P\mathbf F^T+\mathbf Q$$
+$$\text{update:}\quad \mathbf K=\mathbf P\mathbf H^T(\mathbf H\mathbf P\mathbf H^T+\mathbf R)^{-1},\qquad
+\hat{\mathbf x}\leftarrow\hat{\mathbf x}+\mathbf K(\mathbf z-\mathbf H\hat{\mathbf x}),\qquad \mathbf P\leftarrow(\mathbf I-\mathbf K\mathbf H)\mathbf P$$</p>
+<table>
+<thead>
+<tr>
+<th>Symbol</th>
+<th>In words</th>
+<th>For the balloon</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\mathbf F$</td>
+<td>how the state moves in one step</td>
+<td>altitude gains rate × 1 s; rate stays</td>
+</tr>
+<tr>
+<td>$\mathbf Q$</td>
+<td>how much the model can be wrong in one step</td>
+<td>gusts changing the climb rate</td>
+</tr>
+<tr>
+<td>$\mathbf H$</td>
+<td>what the sensor sees of the state</td>
+<td>altitude, not rate</td>
+</tr>
+<tr>
+<td>$\mathbf R$</td>
+<td>how noisy the sensor is</td>
+<td>(15 m)²</td>
+</tr>
+<tr>
+<td>$\mathbf P$</td>
+<td>how unsure the filter is now</td>
+<td>the ellipse</td>
+</tr>
+<tr>
+<td>$\mathbf K$</td>
+<td>how far to move toward each reading</td>
+<td>computed, never chosen</td>
+</tr>
+</tbody>
+</table>
+<p><code>kal.kf</code> runs the loop.</p>
+<pre class='code'><code>alt, rate, zs = models.balloon_flight(n=120, rate=5.0, sigma=15.0, wobble=0.2, rng=3)
+t = np.arange(120)
+track = kal.kf(zs, F, H, Q, R, x0=[zs[0], 0.0], P0=np.diag([15.0**2, 10.0**2]))
+differenced = np.diff(zs, prepend=zs[0])           <span class="c"># the naive way to get a rate: subtract successive readings</span>
+fig, ax = plt.subplots()
+ax.plot(t, differenced, <span class="s">&quot;.&quot;</span>, color=ps.DATA, label=<span class="s">&quot;difference of successive GPS readings&quot;</span>)
+ax.plot(t, rate, color=ps.INK, lw=1.2, label=<span class="s">&quot;true climb rate&quot;</span>)
+ax.plot(t, track.x[:, 1], color=ps.BLUE, label=<span class="s">&quot;Kalman filter&quot;</span>)
+sd = np.sqrt(track.P[:, 1, 1])
+ax.fill_between(t, track.x[:, 1] - 2 * sd, track.x[:, 1] + 2 * sd, color=ps.BLUE, alpha=0.15, lw=0)
+ax.set(title=<span class="s">&quot;Climb rate from altitude readings alone&quot;</span>, xlabel=<span class="s">&quot;seconds&quot;</span>, ylabel=<span class="s">&quot;m/s&quot;</span>, ylim=(-40, 50))
+ax.legend(loc=<span class="s">&quot;lower right&quot;</span>)
+plt.show()
+print(<span class="s">f&quot;climb rate error after 20 s: differencing {rms(differenced[20:] - rate[20:]):.1f} m/s, Kalman filter {rms(track.x[20:, 1] - rate[20:]):.2f} m/s&quot;</span>)
+print(<span class="s">f&quot;altitude error after 20 s:   GPS {rms(zs[20:] - alt[20:]):.1f} m, Kalman filter {rms(track.x[20:, 0] - alt[20:]):.1f} m&quot;</span>)</code></pre>
+<figure><img src="00d_hidden_variables-2.png" alt="Climb rate from altitude readings alone" loading="lazy"></figure>
+<pre class='out'>climb rate error after 20 s: differencing 21.6 m/s, Kalman filter 0.48 m/s
+altitude error after 20 s:   GPS 15.3 m, Kalman filter 4.5 m</pre>
+<p>Subtracting noisy readings doubles the noise. The filter does the opposite: it averages over as many readings as the model allows.</p>
+<h3>Exercise: a second altimeter</h3>
+<p>The balloon also carries a pressure altimeter good to 4 m. Write $\mathbf H$ and $\mathbf R$ for the pair of sensors and compare the
+altitude and climb-rate errors with GPS alone. Try it before reading on.</p><details><summary>Show the answer</summary>
+<pre class='code'><code>rng = np.random.default_rng(3)
+both = np.column_stack([zs, alt + 4.0 * rng.standard_normal(120)])
+H2 = np.array([[1.0, 0.0], [1.0, 0.0]])            <span class="c"># both sensors see altitude and neither sees rate</span>
+R2 = np.diag([15.0**2, 4.0**2])                    <span class="c"># independent errors, so no off-diagonal terms</span>
+fused = kal.kf(both, F, H2, Q, R2, x0=[zs[0], 0.0], P0=np.diag([15.0**2, 10.0**2]))
+print(<span class="s">&quot;                    altitude error   climb rate error&quot;</span>)
+for name, tr in ((<span class="s">&quot;GPS alone&quot;</span>, track), (<span class="s">&quot;GPS and pressure&quot;</span>, fused)):
+    print(<span class="s">f&quot;{name:18s} {rms(tr.x[20:, 0] - alt[20:]):10.1f} m {rms(tr.x[20:, 1] - rate[20:]):14.2f} m/s&quot;</span>)</code></pre>
+<pre class='out'>                    altitude error   climb rate error
+GPS alone                 4.5 m           0.48 m/s
+GPS and pressure          1.6 m           0.30 m/s</pre>
+<p>Each sensor gets a row of $\mathbf H$ and an entry of $\mathbf R$, and the gain weighs them by their quality without being told to.
+A better altimeter improves the climb rate as well, through the same correlation.</p></details><h2>Next</h2>
+<p>You now have the whole algorithm. What remains is the craft: choosing the model, setting the noise levels, and coping with data that
+misbehaves.</p>
+<nav class="pager"><a href="00c_one_dimensional_kalman.html"><span>Previous</span>Start here 3. Bell curves instead of bar charts</a><a href="00e_designing_filters.html"><span>Next</span>Start here 5. Designing a filter that survives real data</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>

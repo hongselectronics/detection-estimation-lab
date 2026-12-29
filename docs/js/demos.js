@@ -1,4 +1,4 @@
-/* The nine demos. All arithmetic comes from core.js; this file only wires it to the page. */
+/* The eleven demos. All arithmetic comes from core.js; this file only wires it to the page. */
 (function () {
   "use strict";
   const C = window.Core, $ = id => document.getElementById(id), css = window.cssVar;
@@ -178,6 +178,57 @@
     const add = k => { for (let i = 0; i < k; i++) z.push(r.n()); draw(); };
     click("ba-1", () => add(1)); click("ba-10", () => add(10)); click("ba-0", () => { z = []; r = fresh(); draw(); });
     $("ba-a").addEventListener("click", e => { A0 = Math.max(-4.5, Math.min(4.5, P.at(e).x)); draw(); }); add(3);
+  })();
+
+  /* ------------------------------------------------ g-h filter */
+  (function () {
+    const T = 120, BURST = 70; let w, sd = 11; const noise = () => { const r = C.rng(sd); w = Array.from({ length: T }, r.n); }; noise();
+    const P = new Plot($("gh-a"), { h: 320, x: [0, T], xl: "seconds", yl: "altitude error (m)", pad: [10, 12, 40, 52], hover: true });
+    const g = slider("gh-g", draw, v => v.toFixed(2)), h = slider("gh-rate", draw, v => Math.pow(10, v).toPrecision(2)), sig = slider("gh-n", draw, v => v + " m");
+    const q = slider("gh-q", () => { const k = C.ghFromNoise(Math.pow(10, q()), sig() ** 2); $("gh-g").value = k[0]; $("gh-rate").value = Math.log10(k[1]);
+      ["gh-g", "gh-rate"].forEach(i => $(i).dispatchEvent(new Event("input"))); }, v => +Math.pow(10, v).toPrecision(1));
+    function draw() {
+      if (!q || !sig) return;
+      const burst = $("gh-s").value === "1", alt = []; let a = 1000;
+      for (let k = 0; k < T; k++) { alt.push(a); a += burst && k >= BURST ? -15 : 5; }
+      const z = alt.map((v, k) => v + sig() * w[k]), f = C.ghFilter(z, z[0], 5, g(), Math.pow(10, h())).x, e = f.map((v, k) => v - alt[k]), ez = z.map((v, k) => v - alt[k]);
+      const m = Math.max(60, Math.min(400, 1.15 * Math.max(...e.map(Math.abs)))); P.set({ y: [-m, m] });
+      P.draw(p => { if (burst) p.vline(BURST, "ink", { dash: [5, 4] }); p.hline(0, "rule"); p.dots(null, ez, "data", 2.6); p.line(null, e, "blue", { w: 2.4, name: "filter error" }); });
+      $("gh-e0").textContent = rms(ez).toFixed(1) + " m"; $("gh-e1").textContent = rms(e.slice(20, burst ? BURST : T)).toFixed(1) + " m";
+      $("gh-e2").textContent = burst ? rms(e.slice(BURST, BURST + 20)).toFixed(1) + " m" : "no burst in this flight";
+    }
+    $("gh-s").addEventListener("change", draw); click("gh-new", () => { sd = (sd * 48271 + 3) % 2147483647; noise(); draw(); }); draw();
+  })();
+
+  /* ------------------------------------------------ train (discrete Bayes) */
+  (function () {
+    const N = 24, TUN = [1, 2, 3, 7, 12, 13, 18, 19, 20, 21], tunnel = Array.from({ length: N }, (_, i) => TUN.includes(i));
+    const P = new Plot($("tr-a"), { h: 300, bare: true, x: [-0.6, N - 0.4], y: [-0.16, 1], pad: [8, 6, 8, 6] });
+    let r, pos, belief, said, lied, tick, show = false, playing = !matchMedia("(prefers-reduced-motion:reduce)").matches, visible = false, last = 0;
+    const acc = slider("tr-p", () => {}, v => v + "%"), slip = slider("tr-k", () => {}, v => v + "%");
+    function start() { r = fresh(); pos = Math.floor(N * r.u()); belief = new Array(N).fill(1 / N); said = null; tick = 0; paint(); }
+    function step() {
+      const p = acc() / 100, s = slip() / 100, kern = [s / 2, 1 - s, s / 2];
+      if (tick) { const u = r.u(); pos = (pos + (u < s / 2 ? 0 : u < 1 - s / 2 ? 1 : 2)) % N; belief = C.bayesPredict(belief, 1, kern); }   // move, then sense
+      lied = r.u() > p; said = tunnel[pos] !== lied; tick++;
+      belief = C.bayesUpdate(belief, tunnel.map(t => (t === said ? p : 1 - p) + 1e-9)); paint();
+    }
+    function paint() {
+      const top = Math.max(0.25, ...belief) * 1.08;
+      P.draw(p => { const G = p.g, w = (p.X(1) - p.X(0)) * 0.84;
+        for (let i = 0; i < N; i++) { const x = p.X(i) - w / 2, y = p.Y(belief[i] / top * 0.96);
+          G.fillStyle = css("blue"); G.fillRect(x, y, w, p.Y(0) - y);
+          G.fillStyle = css(tunnel[i] ? "ink" : "grid"); G.fillRect(x, p.Y(-0.04), w, p.Y(-0.1) - p.Y(-0.04)); }
+        if (show) { G.fillStyle = css("orange"); const x = p.X(pos), y = p.Y(-0.115); G.beginPath(); G.moveTo(x, y); G.lineTo(x - 7, y + 11); G.lineTo(x + 7, y + 11); G.closePath(); G.fill(); } });
+      const near = belief[(pos + N - 1) % N] + belief[pos] + belief[(pos + 1) % N], best = belief.indexOf(Math.max(...belief));
+      $("tr-t").textContent = tick; $("tr-s").textContent = said === null ? "nothing yet" : (said ? "tunnel" : "open track") + (show && lied ? " (wrong)" : "");
+      $("tr-b").textContent = "section " + best + " (" + pct(belief[best]) + ")"; $("tr-n").textContent = show ? pct(near) : "reveal the train to see";
+      $("tr-show").textContent = show ? "Hide the train" : "Reveal the train"; $("tr-play").textContent = playing ? "Pause" : "Run";
+    }
+    function loop(t) { if (!playing || !visible) return; if (t - last > 650) { last = t; step(); } requestAnimationFrame(loop); }
+    click("tr-step", step); click("tr-new", start); click("tr-show", () => { show = !show; paint(); });
+    click("tr-play", () => { playing = !playing; paint(); requestAnimationFrame(loop); });
+    whenVisible("train", v => { visible = v; if (v) requestAnimationFrame(loop); }); start();
   })();
 
   /* ------------------------------------------------ kalman */

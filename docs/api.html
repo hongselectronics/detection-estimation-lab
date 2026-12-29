@@ -11,8 +11,39 @@
 <nav><a href="index.html#demos">Demos</a><a href="index.html#tutorials">Tutorials</a><a href="api.html">API</a></nav></header>
 <main>
 <h1>API reference</h1>
-<p>Version 0.3.0. Generated from the docstrings, so <code>help(delab.kalman.kf)</code> in Python shows the same text.</p>
-<p class="links"><a href="#signals">signals</a><a href="#estimation">estimation</a><a href="#detection">detection</a><a href="#kalman">kalman</a><a href="#robust">robust</a><a href="#nonlinear">nonlinear</a><a href="#particles">particles</a><a href="#arrays">arrays</a><a href="#control">control</a><a href="#models">models</a><a href="#plotstyle">plotstyle</a></p>
+<p>Version 0.4.0. Generated from the docstrings, so <code>help(delab.kalman.kf)</code> in Python shows the same text.</p>
+<p class="links"><a href="#basics">basics</a><a href="#signals">signals</a><a href="#estimation">estimation</a><a href="#detection">detection</a><a href="#kalman">kalman</a><a href="#robust">robust</a><a href="#nonlinear">nonlinear</a><a href="#particles">particles</a><a href="#arrays">arrays</a><a href="#control">control</a><a href="#models">models</a><a href="#plotstyle">plotstyle</a></p>
+<h2 id="basics">basics</h2>
+<p>First steps: the g-h filter, the discrete Bayes filter and one-dimensional Gaussians.</p>
+<h3 id="basics.gh_filter"><code>basics.gh_filter</code><span class="sig">(z, x0, dx0, g, h, dt=1.0)</span></h3>
+<pre class="doc">g-h (alpha-beta) filter. Returns (estimates, rate estimates, predictions).
+
+Each step predicts with the current rate, then moves the estimate a fraction <code>g</code> of the
+way to the measurement and corrects the rate by a fraction <code>h</code> of the same surprise.</pre>
+<h3 id="basics.gh_from_noise"><code>basics.gh_from_noise</code><span class="sig">(q, r, dt=1.0)</span></h3>
+<pre class="doc">The (g, h) that a Kalman filter settles to for a constant-velocity model.
+
+q is the intensity of the random acceleration and r the measurement variance. This is the
+link between the two filters: Kalman computes the gains that the g-h filter asks you to pick.</pre>
+<h3 id="basics.bayes_update"><code>basics.bayes_update</code><span class="sig">(belief, likelihood)</span></h3>
+<pre class="doc">Discrete Bayes update: multiply the belief by the likelihood of the reading, then normalise.</pre>
+<h3 id="basics.bayes_predict"><code>basics.bayes_predict</code><span class="sig">(belief, move, kernel=(1.0,), wrap=True)</span></h3>
+<pre class="doc">Discrete Bayes prediction: shift the belief by <code>move</code> cells and blur it with <code>kernel</code>.
+
+<code>kernel</code> holds the probabilities of landing short, on target and long, centred on its
+middle entry; it must sum to one. With <code>wrap</code> the world is a loop.</pre>
+<h3 id="basics.gaussian_multiply"><code>basics.gaussian_multiply</code><span class="sig">(m1, v1, m2, v2)</span></h3>
+<pre class="doc">Mean and variance of the product of two Gaussian densities (the measurement update).</pre>
+<h3 id="basics.gaussian_add"><code>basics.gaussian_add</code><span class="sig">(m1, v1, m2, v2)</span></h3>
+<pre class="doc">Mean and variance of the sum of two independent Gaussian variables (the prediction).</pre>
+<h3 id="basics.kalman_1d"><code>basics.kalman_1d</code><span class="sig">(z, x0, P0, q, r, u=0.0)</span></h3>
+<pre class="doc">One-dimensional Kalman filter for x[k] = x[k-1] + u + noise(q), z[k] = x[k] + noise(r).
+
+<code>u</code> is the known movement per step, a number or one value per step. A NaN measurement is
+skipped. Returns a dict of arrays: x and P after each update, prior_x and prior_P before it,
+and the Kalman gain K.</pre>
+<h3 id="basics.covariance_ellipse"><code>basics.covariance_ellipse</code><span class="sig">(mean, P, nsig=1.0, n=120)</span></h3>
+<pre class="doc">Points on the <code>nsig</code>-sigma ellipse of a 2-D Gaussian, as an array of shape (n, 2).</pre>
 <h2 id="signals">signals</h2>
 <p>Random signals: generation, second-order statistics and Gaussian tail helpers.</p>
 <h3 id="signals.qfunc"><code>signals.qfunc</code><span class="sig">(x)</span></h3>
@@ -170,14 +201,22 @@ Returns (time index of the first sample after the jump, statistic for every cand
 <h3 id="kalman.Track"><code>kalman.Track</code><span class="sig">(x: numpy.ndarray, P: numpy.ndarray, x_pred: numpy.ndarray = None, P_pred: numpy.ndarray = None, innov: numpy.ndarray = None, S: numpy.ndarray = None, K: numpy.ndarray = None, loglik: float = 0.0, extra: dict = &lt;factory&gt;) -&gt; None</span></h3>
 <pre class="doc">Filter output. Arrays are indexed by time first.
 
-.nis: Normalised innovation squared for each step; chi-square(m) if the filter is consistent.</pre>
+.nis: Normalised innovation squared for each step; chi-square(m) if the filter is consistent.
+
+Where part of a measurement was missing, only the components that arrived are counted.</pre>
 <h3 id="kalman.simulate"><code>kalman.simulate</code><span class="sig">(F, H, Q, R, x0, T, B=None, u=None, rng=None)</span></h3>
 <pre class="doc">Draw a state trajectory and its measurements. <code>x0</code> is the exact initial state.</pre>
-<h3 id="kalman.kf"><code>kalman.kf</code><span class="sig">(y, F, H, Q, R, x0, P0, B=None, u=None, fading=1.0)</span></h3>
+<h3 id="kalman.kf"><code>kalman.kf</code><span class="sig">(y, F, H, Q, R, x0, P0, B=None, u=None, fading=1.0, gate=None)</span></h3>
 <pre class="doc">Kalman filter with a Joseph-form update.
 
-<code>fading</code> &gt; 1 inflates the predicted covariance (alpha^2 F P F&#x27; + Q) so that old data are
-forgotten, trading noise for tolerance of model error.</pre>
+fading  &gt; 1 inflates the predicted covariance (alpha^2 F P F&#x27; + Q) so that old data are
+        forgotten, trading noise for tolerance of model error.
+gate    probability, such as 0.999. A measurement whose normalised innovation squared lies
+        beyond that chi-square quantile is treated as an outlier and skipped. The flags are
+        returned in <code>extra[&quot;rejected&quot;]</code>.
+
+NaN marks missing data. If only some components of a measurement are NaN the others are still
+used, which is how sensors with different rates are fused.</pre>
 <h3 id="kalman.rts"><code>kalman.rts</code><span class="sig">(track, F)</span></h3>
 <pre class="doc">Rauch-Tung-Striebel fixed-interval smoother run backwards over a <code>kf</code> result.</pre>
 <h3 id="kalman.fixed_lag"><code>kalman.fixed_lag</code><span class="sig">(track, F, lag)</span></h3>
@@ -252,7 +291,7 @@ psi   : smoothing boundary width per measurement; None keeps the raw (chattering
 <p>Nonlinear filtering for x[k] = f(x[k-1]) + w,  y[k] = h(x[k]) + v.</p>
 <h3 id="nonlinear.wrap"><code>nonlinear.wrap</code><span class="sig">(a)</span></h3>
 <pre class="doc">Wrap an angle to [-pi, pi).</pre>
-<h3 id="nonlinear.ekf"><code>nonlinear.ekf</code><span class="sig">(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False)</span></h3>
+<h3 id="nonlinear.ekf"><code>nonlinear.ekf</code><span class="sig">(y, f, h, Q, R, x0, P0, F=None, H=None, iters=1, residual=&lt;function _sub at 0x7f9447f1efc0&gt;, timed=False)</span></h3>
 <pre class="doc">Extended Kalman filter. <code>iters</code> &gt; 1 relinearises the update (iterated EKF).
 
 Jacobian functions F(x), H(x) are optional; central differences are used otherwise.</pre>
@@ -272,13 +311,13 @@ far-away nonlinearities); beta = 2 folds in the fourth moment of a Gaussian.</pr
 
 Give <code>alpha</code> to use the scaled set of <code>scaled_sigma_points</code>; otherwise the basic set
 with <code>kappa</code> (default 3 - n) is used.</pre>
-<h3 id="nonlinear.ukf"><code>nonlinear.ukf</code><span class="sig">(y, f, h, Q, R, x0, P0, kappa=None, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False)</span></h3>
+<h3 id="nonlinear.ukf"><code>nonlinear.ukf</code><span class="sig">(y, f, h, Q, R, x0, P0, kappa=None, residual=&lt;function _sub at 0x7f9447f1efc0&gt;, timed=False)</span></h3>
 <pre class="doc">Unscented Kalman filter with additive noise; default kappa = max(0, 3 - n).</pre>
 <h3 id="nonlinear.ckf"><code>nonlinear.ckf</code><span class="sig">(y, f, h, Q, R, x0, P0, **kw)</span></h3>
 <pre class="doc">Cubature Kalman filter: the third-degree spherical-radial rule (all weights positive).</pre>
 <h3 id="nonlinear.systematic_resample"><code>nonlinear.systematic_resample</code><span class="sig">(w, rng)</span></h3>
 <pre class="doc">Indices of a low-variance resample with probabilities <code>w</code>.</pre>
-<h3 id="nonlinear.particle_filter"><code>nonlinear.particle_filter</code><span class="sig">(y, f, h, Q, R, x0, P0, M=1000, ess=0.5, roughen=0.0, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, sampler=None, loglik=None, rng=None, keep=False)</span></h3>
+<h3 id="nonlinear.particle_filter"><code>nonlinear.particle_filter</code><span class="sig">(y, f, h, Q, R, x0, P0, M=1000, ess=0.5, roughen=0.0, residual=&lt;function _sub at 0x7f9447f1efc0&gt;, timed=False, sampler=None, loglik=None, rng=None, keep=False)</span></h3>
 <pre class="doc">Bootstrap particle filter: propagate through the model, weight by likelihood, resample.
 
 ess      resample when the effective sample size falls below this fraction of M
@@ -328,7 +367,7 @@ hump and smooths away separate modes; pass a smaller <code>bandwidth</code> when
 
 It is the simplest density to reason about and almost always a poor one: use it to see why
 a proposal has to follow the state.</pre>
-<h3 id="particles.sir"><code>particles.sir</code><span class="sig">(y, f, h, Q, R, sampler, M=1000, proposal=&#x27;prior&#x27;, scheme=&#x27;systematic&#x27;, ess_min=0.5, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, loglik=None, rng=None, keep=False)</span></h3>
+<h3 id="particles.sir"><code>particles.sir</code><span class="sig">(y, f, h, Q, R, sampler, M=1000, proposal=&#x27;prior&#x27;, scheme=&#x27;systematic&#x27;, ess_min=0.5, residual=&lt;function _sub at 0x7f9447f1efc0&gt;, timed=False, loglik=None, rng=None, keep=False)</span></h3>
 <pre class="doc">Sequential importance sampling with resampling, for a choice of importance density.
 
 sampler   sampler(M, rng) -&gt; (M, n) draws of x[0] from its prior
@@ -342,7 +381,7 @@ keep      store every cloud and its weights, before resampling, in <code>extra[&
 
 Returns a Track with the weighted mean and covariance, <code>loglik</code> (an estimate of the log
 marginal likelihood of the data) and <code>extra[&quot;ess&quot;]</code>.</pre>
-<h3 id="particles.auxiliary_pf"><code>particles.auxiliary_pf</code><span class="sig">(y, f, h, Q, R, sampler, M=1000, lookahead=&#x27;mean&#x27;, proposal=&#x27;prior&#x27;, scheme=&#x27;systematic&#x27;, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, loglik=None, rng=None, keep=False)</span></h3>
+<h3 id="particles.auxiliary_pf"><code>particles.auxiliary_pf</code><span class="sig">(y, f, h, Q, R, sampler, M=1000, lookahead=&#x27;mean&#x27;, proposal=&#x27;prior&#x27;, scheme=&#x27;systematic&#x27;, residual=&lt;function _sub at 0x7f9447f1efc0&gt;, timed=False, loglik=None, rng=None, keep=False)</span></h3>
 <pre class="doc">Auxiliary particle filter: look at the next measurement before choosing whom to propagate.
 
 Each particle is scored by how well it is expected to explain y[k]. Survivors are drawn in
@@ -353,7 +392,7 @@ lookahead &quot;mean&quot;        score = likelihood at the predicted state f(x)
           &quot;predictive&quot;  score = p(y[k] | x[k-1]) with h linearised, which allows for process noise
 proposal  &quot;prior&quot; or &quot;linearized&quot;, as in <code>sir</code>. With lookahead &quot;predictive&quot; and proposal
           &quot;linearized&quot; the filter is fully adapted: for a linear sensor every weight is equal.</pre>
-<h3 id="particles.particle_map"><code>particles.particle_map</code><span class="sig">(clouds, y, f, h, Q, R, logprior, residual=&lt;function _sub at 0x7f94bf6fc4a0&gt;, timed=False, loglik=None)</span></h3>
+<h3 id="particles.particle_map"><code>particles.particle_map</code><span class="sig">(clouds, y, f, h, Q, R, logprior, residual=&lt;function _sub at 0x7f9447f1efc0&gt;, timed=False, loglik=None)</span></h3>
 <pre class="doc">Most probable state *sequence*, searched over the particle positions by the Viterbi algorithm.
 
 clouds    list of (particles, weights) from <code>sir(..., keep=True)</code>; only positions are used
@@ -440,6 +479,12 @@ prevents windup. Returns dict(x, y, u, d_hat, xhat).</pre>
 <pre class="doc">(F, Q) for position/velocity motion driven by white acceleration of intensity <code>q</code>.
 
 The state is ordered [p1, v1, p2, v2, ...].</pre>
+<h3 id="models.kinematic"><code>models.kinematic</code><span class="sig">(order=1, dt=1.0, q=1.0, noise=&#x27;continuous&#x27;, dims=1)</span></h3>
+<pre class="doc">(F, Q, H) for motion with a constant position (order 0), velocity (1) or acceleration (2).
+
+Only position is measured. The state is [p, p&#x27;, ...] for each dimension in turn.
+noise &quot;continuous&quot;: white noise of intensity <code>q</code> drives the next derivative up all the time
+      &quot;piecewise&quot;:  that derivative takes a new random value of variance <code>q</code> each step and holds it</pre>
 <h3 id="models.coordinated_turn"><code>models.coordinated_turn</code><span class="sig">(omega, dt=1.0)</span></h3>
 <pre class="doc">F for a constant-rate turn (rad/s) on the state [px, vx, py, vy].</pre>
 <h3 id="models.range_bearing"><code>models.range_bearing</code><span class="sig">(sensor=(0.0, 0.0))</span></h3>
@@ -450,6 +495,15 @@ The state is ordered [p1, v1, p2, v2, ...].</pre>
 Use Q = 10, R = 1 and <code>timed=True</code>. Squaring in h hides the sign of the state.</pre>
 <h3 id="models.pendulum"><code>models.pendulum</code><span class="sig">(dt=0.01, g=9.81, length=1.0, damping=0.1)</span></h3>
 <pre class="doc">f for a damped pendulum [angle, rate], stepped with semi-implicit Euler.</pre>
+<h3 id="models.balloon_flight"><code>models.balloon_flight</code><span class="sig">(n=120, dt=1.0, rate=5.0, sigma=15.0, wobble=0.0, gust=0.0, burst=None, fall=-15.0, start=1000.0, rng=None)</span></h3>
+<pre class="doc">A weather balloon&#x27;s altitude, its climb rate, and noisy altitude readings (the Start-here example).
+
+rate    climb rate in m/s
+sigma   standard deviation of the altitude readings, in m
+wobble  how unsteady the climb is: the rate wanders by this many m/s per root second
+gust    independent jitter in each step&#x27;s climb, in m/s, that does not accumulate in the rate
+burst   step at which the balloon bursts and begins to fall at <code>fall</code> m/s (None: it never does)
+Returns (altitude, climb rate, readings), each of length <code>n</code>.</pre>
 <h2 id="plotstyle">plotstyle</h2>
 <p>One plotting style, so that a colour means the same thing in every tutorial and demo.</p>
 <h3 id="plotstyle.use"><code>plotstyle.use</code><span class="sig">()</span></h3>

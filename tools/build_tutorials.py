@@ -83,10 +83,24 @@ def main(only):
         for n, c in enumerate(nb.cells):
             c["id"] = f"cell-{n}"
             c.metadata.pop("execution", None)
-        body = []
+        body, answer_open = [], False
         for c in nb.cells:
             if c.cell_type == "markdown":
-                body.append(md(c.source))
+                text = c.source
+                if answer_open and re.match(r"#{2,3} (?!Answer)", text.lstrip()):          # the next heading ends an answer
+                    body.append("</details>")
+                    answer_open = False
+                if "### Answer" in text:                                               # answers are folded away on the web page
+                    head, _, rest = text.partition("### Answer")
+                    body.append(md(head) + "<details><summary>Show the answer</summary>" + md(rest))
+                    answer_open = True
+                    continue
+                if answer_open and "\n## " in text:                                     # an answer cell that also starts the next section
+                    inside, _, after = text.partition("\n## ")
+                    body.append(md(inside) + "</details>" + md("## " + after))
+                    answer_open = False
+                    continue
+                body.append(md(text))
                 continue
             body.append(f"<pre class='code'><code>{highlight(c.source)}</code></pre>")
             for o in c.outputs:
@@ -99,6 +113,8 @@ def main(only):
                     body.append(f'<figure><img src="{img.name}" alt="{html.escape(". ".join(alt) or "figure")}" loading="lazy"></figure>')
                 elif o.output_type == "error":
                     raise RuntimeError(f"{f.name}: {o.evalue}")
+        if answer_open:
+            body.append("</details>")
         link = lambda g, label: f'<a href="{g.stem}.html"><span>{label}</span>{html.escape(titles[g.stem])}</a>' if g else "<i></i>"
         setup = nbformat.v4.new_code_cell(SETUP)
         setup["id"] = "setup"

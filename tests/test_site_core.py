@@ -74,3 +74,19 @@ def test_array_spectra():
     assert np.allclose(r["music"], arr.music(R, 2, grid), rtol=1e-6)
     ev = js("C.symEig(C.arrayCov(d.X,8)).val", X=rows)
     assert np.allclose(ev[::2], np.linalg.eigvalsh(R)[::-1]) and np.allclose(ev[1::2], ev[::2])
+
+
+def test_first_steps():
+    from delab import basics as bs
+
+    z = (np.cumsum(np.full(60, 5.0)) + 15 * np.random.default_rng(2).standard_normal(60)).tolist()
+    r = js("C.ghFilter(d.z, d.z[0], 4, 0.2, 0.02)", z=z)
+    x, dx, _ = bs.gh_filter(z, z[0], 4.0, 0.2, 0.02)
+    assert np.allclose(r["x"], x) and np.allclose(r["dx"], dx)
+    for q in (0.001, 0.1, 10.0):
+        assert np.allclose(js(f"C.ghFromNoise({q}, 225)"), bs.gh_from_noise(q, 225.0), rtol=1e-6)
+    b = np.random.default_rng(3).dirichlet(np.ones(24))
+    lik = np.where(np.arange(24) % 5 == 0, 0.9, 0.1)
+    assert np.allclose(js("C.bayesUpdate(d.b, d.l)", b=b.tolist(), l=lik.tolist()), bs.bayes_update(b, lik))
+    for move in (1, -2):
+        assert np.allclose(js(f"C.bayesPredict(d.b, {move}, [0.05, 0.9, 0.05])", b=b.tolist()), bs.bayes_predict(b, move, (0.05, 0.9, 0.05)))

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start here 2. Beliefs you can count</title>
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../css/site.css">
+</head>
+<body class="tutorial">
+<header class="top"><a class="home" href="../index.html">Detection &amp; Estimation Lab</a>
+<nav><a href="../index.html#demos">Demos</a><a href="../index.html#tutorials">Tutorials</a><a href="../api.html">API</a></nav></header>
+<main>
+<p class="links"><a href="https://colab.research.google.com/github/hongselectronics/detection-estimation-lab/blob/main/notebooks/00b_discrete_bayes.ipynb">Run in Colab</a><a href="https://github.com/hongselectronics/detection-estimation-lab/blob/main/tutorials/00b_discrete_bayes.py">Source on GitHub</a></p>
+<h1>Start here 2. Beliefs you can count</h1>
+<p>A train runs round a loop of 24 track sections. Its one sensor says whether it is in a tunnel, and that sensor is wrong one time in
+ten. Ten of the sections are tunnels. Where is the train?</p>
+<p>A single number cannot answer that, because "probably in one of three places" is a perfectly good state of knowledge. So keep one
+probability for every section. That list is the <strong>belief</strong>, and a filter is a rule for updating it.</p>
+<p><strong>Read alongside:</strong> Labbe, <em>Kalman and Bayesian Filters in Python</em>, ch. 2</p>
+<pre class='code'><code>import numpy as np
+from delab import basics as bs
+from delab import plotstyle as ps
+
+plt = ps.use()
+N = 24
+tunnel = np.zeros(N, bool)
+tunnel[[1, 2, 3, 7, 12, 13, 18, 19, 20, 21]] = True
+P_RIGHT = 0.9
+ODOMETER = (0.05, 0.9, 0.05)                    <span class="c"># chance of moving 0, 1 or 2 sections in a tick</span>
+belief = np.full(N, 1 / N)                      <span class="c"># no idea at all: every section equally likely</span>
+
+
+def bars(ax, b, title):
+    ax.bar(np.arange(N), b, color=np.where(tunnel, ps.INK, ps.BLUE), width=0.85)
+    ax.set(title=title, xlabel=<span class="s">&quot;track section (dark bars are tunnels)&quot;</span>, ylim=(0, max(0.2, 1.1 * b.max())))</code></pre>
+<h2>A reading reshapes the belief</h2>
+<p>The sensor says "tunnel". For each section ask: how likely is that reading if the train were here? In a tunnel section it is 0.9, and
+anywhere else it is 0.1. Multiply the belief by those numbers and rescale so that it sums to one. That is Bayes' rule, and it is the
+whole of the <strong>update</strong> step.</p>
+<pre class='code'><code>likelihood = lambda says_tunnel: np.where(tunnel == says_tunnel, P_RIGHT, 1 - P_RIGHT)
+after = bs.bayes_update(belief, likelihood(True))
+fig, ax = plt.subplots(1, 2, figsize=(9.8, 3.2))
+bars(ax[0], belief, <span class="s">&quot;Before any reading&quot;</span>)
+bars(ax[1], after, <span class="s">&#x27;After one reading of &quot;tunnel&quot;&#x27;</span>)
+plt.show()
+print(<span class="s">f&quot;probability of being in a tunnel: {belief[tunnel].sum():.2f} before, {after[tunnel].sum():.2f} after&quot;</span>)</code></pre>
+<figure><img src="00b_discrete_bayes-1.png" alt="figure" loading="lazy"></figure>
+<pre class='out'>probability of being in a tunnel: 0.42 before, 0.87 after</pre>
+<p>One reading cannot say <em>which</em> tunnel. Movement can.</p>
+<h2>Movement shifts the belief, and blurs it</h2>
+<p>The train moves on one section each tick, but the odometer is imperfect: one time in twenty it has not moved, and one time in twenty it has moved
+two. So slide the whole belief along by one and spread each bar a little over its neighbours. That is the <strong>predict</strong> step. It always
+loses some certainty, just as the update always gains some.</p>
+<pre class='code'><code>moved = bs.bayes_predict(after, 1, kernel=ODOMETER)
+fig, ax = plt.subplots(figsize=(6, 3.2))
+bars(ax, moved, <span class="s">&quot;The same belief one tick later&quot;</span>)
+plt.show()</code></pre>
+<figure><img src="00b_discrete_bayes-2.png" alt="figure" loading="lazy"></figure>
+<h2>Repeat</h2>
+<p>Update, predict, update, predict. Here is a train that starts in section 20, with a sensor that really does get it wrong sometimes.</p>
+<pre class='code'><code>rng = np.random.default_rng(7)
+T, pos = 40, 20
+truth, wrong, history = [], [], []
+belief = np.full(N, 1 / N)
+for k in range(T):
+    truth.append(pos)
+    reading = tunnel[pos] if rng.random() &lt; P_RIGHT else not tunnel[pos]
+    wrong.append(reading != tunnel[pos])
+    belief = bs.bayes_update(belief, likelihood(reading))
+    history.append(belief)
+    belief = bs.bayes_predict(belief, 1, kernel=ODOMETER)
+    pos = (pos + rng.choice([0, 1, 2], p=ODOMETER)) % N
+history, truth, wrong = np.array(history), np.array(truth), np.array(wrong)
+
+fig, ax = plt.subplots(figsize=(9.5, 4))
+ax.imshow(history.T, origin=<span class="s">&quot;lower&quot;</span>, aspect=<span class="s">&quot;auto&quot;</span>, cmap=<span class="s">&quot;Blues&quot;</span>, extent=(-0.5, T - 0.5, -0.5, N - 0.5))
+ax.plot(truth, <span class="s">&quot;o&quot;</span>, color=ps.ORANGE, ms=4, label=<span class="s">&quot;where the train really is&quot;</span>)
+ax.grid(False)
+ax.set(title=<span class="s">&quot;Belief over time (darker is more probable)&quot;</span>, xlabel=<span class="s">&quot;tick&quot;</span>, ylabel=<span class="s">&quot;track section&quot;</span>)
+ax.legend(loc=<span class="s">&quot;upper center&quot;</span>, bbox_to_anchor=(0.5, -0.16))
+plt.show()
+on_truth = history[np.arange(T), truth]
+near = sum(history[np.arange(T), (truth + d) % N] for d in (-1, 0, 1))        <span class="c"># belief within one section of the truth</span>
+print(<span class="s">f&quot;more than half the belief is first within one section of the train at tick {int(np.argmax(near &gt; 0.5))}&quot;</span>
+      if (near &gt; 0.5).any() else <span class="s">&quot;the filter never localised the train&quot;</span>)
+print(<span class="s">f&quot;over the last 20 ticks: {on_truth[-20:].mean():.0%} of the belief on the exact section, {near[-20:].mean():.0%} within one section&quot;</span>)
+print(<span class="s">f&quot;the most probable section was the right one on {np.mean(history.argmax(1)[-20:] == truth[-20:]):.0%} of those ticks&quot;</span>)</code></pre>
+<figure><img src="00b_discrete_bayes-3.png" alt="Belief over time (darker is more probable)" loading="lazy"></figure>
+<pre class='out'>more than half the belief is first within one section of the train at tick 6
+over the last 20 ticks: 61% of the belief on the exact section, 94% within one section
+the most probable section was the right one on 75% of those ticks</pre>
+<p>The belief starts spread over the whole loop, breaks into a few candidates that travel together, and narrows to one neighbourhood
+when the pattern of tunnels and open track fits nowhere else. It rarely claims a single section with certainty, and it should not:
+a yes-or-no sensor and a slipping odometer do not carry that much information. The belief says how much is known, no more.</p>
+<h2>A wrong reading does little harm</h2>
+<p>The sensor lied a few times in that run. Each lie knocks the belief back, and the next honest readings repair it.</p>
+<pre class='code'><code>fig, ax = plt.subplots()
+ax.plot(near, color=ps.BLUE, label=<span class="s">&quot;belief within one section of the truth&quot;</span>)
+ax.plot(np.flatnonzero(wrong), near[wrong], <span class="s">&quot;v&quot;</span>, color=ps.ORANGE, ms=8, label=<span class="s">&quot;the sensor was wrong here&quot;</span>)
+ax.set(title=<span class="s">&quot;Confidence in the right answer&quot;</span>, xlabel=<span class="s">&quot;tick&quot;</span>, ylim=(0, 1))
+ax.legend(loc=<span class="s">&quot;lower right&quot;</span>)
+plt.show()</code></pre>
+<figure><img src="00b_discrete_bayes-4.png" alt="Confidence in the right answer" loading="lazy"></figure>
+<p>No reading is ever taken as the truth, only as evidence, so a filter built this way is robust without any special handling of bad data.</p>
+<h2>Why not always do this?</h2>
+<p>It took 24 numbers to locate a train on a small loop. A balloon's altitude to the nearest metre, up to 30 km, needs 30,000. Add its climb
+rate in 100 steps and you need 3 million, and each predict step touches all of them. Add wind and the count passes anything a computer can
+hold. There are two ways out:</p>
+<ul>
+<li><strong>Assume a shape.</strong> If the belief is always a bell curve, two numbers describe it. That is the Kalman filter, next.</li>
+<li><strong>Keep only samples.</strong> Represent the belief by a few thousand guesses. That is the particle filter of tutorials 12 and 15.</li>
+</ul>
+<p>The histogram method itself is still used when the state is small. Tutorial 12 uses it, under the name point-mass filter, as the exact answer that
+other filters are judged against.</p>
+<h3>Exercise: a useless sensor</h3>
+<p>Set <code>P_RIGHT = 0.5</code> and run the loop again. What happens to the belief, and why?</p><details><summary>Show the answer</summary>
+<pre class='code'><code>flat = np.full(N, 0.5)                           <span class="c"># the likelihood when the sensor is a coin toss</span>
+b = bs.bayes_update(after, flat)
+print(<span class="s">&quot;largest change in the belief from an update with a coin-toss sensor:&quot;</span>, np.abs(b - after).max())
+for _ in range(400):
+    b = bs.bayes_predict(b, 1, kernel=ODOMETER)
+print(<span class="s">f&quot;after 400 predictions with no information: belief ranges from {b.min():.4f} to {b.max():.4f} (uniform is {1 / N:.4f})&quot;</span>)</code></pre>
+<pre class='out'>largest change in the belief from an update with a coin-toss sensor: 0.0
+after 400 predictions with no information: belief ranges from 0.0380 to 0.0453 (uniform is 0.0417)</pre>
+<p>A reading that is equally likely everywhere multiplies every bar by the same number, and rescaling undoes it. The update does nothing, the
+predictions keep blurring, and the belief drifts back to "no idea". Information comes only from readings that are more likely in some
+places than in others.</p></details><h2>Next</h2>
+<p>Replace the bar chart with a bell curve.</p>
+<nav class="pager"><a href="00a_gh_filter.html"><span>Previous</span>Start here 1. Two numbers that make a filter</a><a href="00c_one_dimensional_kalman.html"><span>Next</span>Start here 3. Bell curves instead of bar charts</a></nav>
+</main>
+<script src="../vendor/katex/katex.min.js"></script>
+<script src="../vendor/katex/auto-render.min.js"></script>
+<script>renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false});</script>
+</body>
+</html>
